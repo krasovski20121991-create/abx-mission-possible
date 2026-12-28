@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: abx-mission-possible
+    runtime: node
+    buildCommand: npm install --ignore-scripts
+    startCommand: npm start
+    envVars:
+      - key: ADMIN_KEY
+        generateValue: true
+      - key: NODE_VERSION
+        value: 22

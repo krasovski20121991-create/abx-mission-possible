@@ -1,0 +1,46 @@
+const assert=require('node:assert/strict'),{spawn}=require('node:child_process'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const cases=require('./cases');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'abx-test-'));
+const port=32197,base='http://127.0.0.1:'+port;
+let p;
+function launch(){p=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port),ADMIN_KEY:'test-secret',STATE_FILE:path.join(dir,'s.json')},stdio:'ignore'});}
+async function api(route,body,token){const r=await fetch(base+'/api/'+route,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(token||'')},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:r.status,data:await r.json()};}
+async function ready(){for(let i=0;i<70;i++){try{await api('state');return;}catch{await new Promise(r=>setTimeout(r,60));}}throw Error('server did not start');}
+async function stop(){if(p){await new Promise(r=>{p.once('exit',r);p.kill();});p=null;}}
+let count=0;
+function check(label,fn){fn();count++;console.log('PASS '+label);}
+(async()=>{try{
+ launch();await ready();
+ check('6 cases / 100 screens / answer integrity',()=>{assert.equal(cases.length,6);assert.equal(cases.reduce((n,c)=>n+c.steps.length,0),100);for(const c of cases)for(const s of c.steps)if(s.type==='vote'){assert.ok(s.options.length>=2);assert.ok(s.key===null||(s.key>=0&&s.key<s.options.length));}});
+ let r=await api('control',{action:'next'});check('unauthorized controls blocked',()=>assert.equal(r.status,403));
+ r=await api('login',{key:'wrong'});check('invalid login blocked',()=>assert.equal(r.status,403));
+ let admin=(await api('login',{key:'test-secret'})).data.token;
+ const c=async b=>{const r=await api('control',b,admin);assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
+ let students=await Promise.all(Array.from({length:20},()=>api('join',{}).then(x=>x.data.token)));
+ check('20 anonymous participants',()=>assert.equal(new Set(students).size,20));
+ let s=await c({action:'goto',ci:0,si:2});let pub=(await api('state')).data;
+ check('hidden investigations, notes and case menu private',()=>{assert.equal(pub.step.blocks.length,0);assert.ok(!Object.hasOwn(pub,'notes'));assert.ok(!Object.hasOwn(pub,'menu'));assert.ok(s.blocks.length>0);});
+ await c({action:'reveal',index:1});pub=(await api('state')).data;check('selective reveal synchronized',()=>assert.equal(pub.step.blocks.length,1));
+ await c({action:'goto',ci:0,si:1});await c({action:'open'});
+ let v=await Promise.all(students.map((t,i)=>api('vote',{ci:0,si:1,number:1,choice:i%3},t)));
+ check('20 votes accepted',()=>assert.ok(v.every(x=>x.status===200)));
+ r=await api('vote',{ci:0,si:1,number:1,choice:1},students[0]);check('duplicate refused',()=>assert.equal(r.status,409));
+ pub=(await api('state',undefined,students[0])).data;check('public results and key hidden until close',()=>{assert.equal(pub.vote.selected,0);assert.equal(pub.vote.counts,undefined);assert.equal(pub.answer,null);});
+ s=await c({action:'close'});pub=(await api('state')).data;check('aggregate 7/7/6',()=>assert.deepEqual(pub.vote.counts,[7,7,6]));
+ await c({action:'answer'});pub=(await api('state')).data;check('answer separately revealed',()=>assert.equal(pub.answer.key,1));
+ await c({action:'revote'});r=await api('vote',{ci:0,si:1,number:1,choice:1},students[0]);check('stale attempt blocked',()=>assert.equal(r.status,409));
+ await Promise.all(students.map(t=>api('vote',{ci:0,si:1,number:2,choice:1},t)));
+ s=await c({action:'close'});check('revote preserved both attempts',()=>{assert.deepEqual(s.history[0].counts,[7,7,6]);assert.deepEqual(s.history[1].counts,[0,20,0]);});
+ await c({action:'next'});pub=(await api('state')).data;check('reveal retained on return',()=>assert.equal(pub.step.blocks.length,1));
+ await c({action:'prev'});s=(await api('state',undefined,admin)).data;check('back retains results',()=>assert.equal(s.history.length,2));
+ await stop();launch();await ready();pub=(await api('state',undefined,students[0])).data;
+ check('restart restores session and voter identity',()=>{assert.equal(pub.history.length,2);assert.equal(pub.joined,true);assert.equal(pub.vote.selected,1);});
+ admin=(await api('login',{key:'test-secret'})).data.token;
+ await c({action:'goto',ci:5,si:cases[5].steps.length-1});s=await c({action:'next'});check('mission completion',()=>assert.equal(s.finished,true));
+ s=await c({action:'reset',confirm:true});check('reset and remaining devices',()=>{assert.equal(s.ci,0);assert.equal(s.si,0);assert.equal(s.audience,20);assert.equal(s.report.length,0);});
+ for(const p of ['/','/student','/instructor','/projector','/app.js','/style.css'])assert.equal((await fetch(base+p)).status,200);
+ check('all public pages and assets served',()=>{});
+ r=await fetch(base+'/cases.js');check('case dataset not exposed directly',()=>assert.equal(r.status,404));
+ console.log(count+' checks passed');
+ }finally{await stop();fs.rmSync(dir,{recursive:true,force:true});}
+})().catch(e=>{console.error(e);process.exitCode=1});
