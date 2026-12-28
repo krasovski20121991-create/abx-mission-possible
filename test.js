@@ -11,7 +11,7 @@ let count=0;
 function check(label,fn){fn();count++;console.log('PASS '+label);}
 (async()=>{try{
  launch();await ready();
- check('6 cases / 100 screens / answer integrity',()=>{assert.equal(cases.length,6);assert.equal(cases.reduce((n,c)=>n+c.steps.length,0),100);for(const c of cases)for(const s of c.steps)if(s.type==='vote'){assert.ok(s.options.length>=2);assert.ok(s.key===null||(s.key>=0&&s.key<s.options.length));}});
+ check('6 cases / 106 screens / answer integrity',()=>{assert.equal(cases.length,6);assert.equal(cases.reduce((n,c)=>n+c.steps.length,0),106);for(const c of cases)for(const s of c.steps)if(s.type==='vote'){assert.ok(s.options.length>=2);assert.ok(s.key===null||(s.key>=0&&s.key<s.options.length));}});
  let r=await api('control',{action:'next'});check('unauthorized controls blocked',()=>assert.equal(r.status,403));
  r=await api('login',{key:'wrong'});check('invalid login blocked',()=>assert.equal(r.status,403));
  let admin=(await api('login',{key:'test-secret'})).data.token;
@@ -24,6 +24,10 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
  await c({action:'goto',ci:0,si:7});pub=(await api('state')).data;check('antibiogram visible on interpretation question, answer remains private',()=>{assert.equal(pub.step.blocks.length,1);assert.equal(pub.step.blocks[0].kind,'ast');assert.equal(pub.answer,null);});
  await c({action:'goto',ci:2,si:12});pub=(await api('state')).data;check('late physical exam hidden until instructor reveal',()=>{assert.ok(!pub.step.blocks.some(b=>b.title==='Огляд пацієнта'));});await c({action:'reveal',index:0});pub=(await api('state')).data;check('late exam reveal works',()=>assert.ok(pub.step.blocks.some(b=>b.title==='Огляд пацієнта')));
  await c({action:'goto',ci:5,si:7});pub=(await api('state')).data;check('classic VRE antibiogram captions and MIC values',()=>{const r=pub.step.blocks.find(x=>x.kind==='ast').rows;assert.deepEqual(r.find(x=>x[0]==='Даптоміцин'),['Даптоміцин','IE','2']);assert.deepEqual(r.find(x=>x[0]==='Тигециклін'),['Тигециклін','S','0,125']);assert.deepEqual(r.find(x=>x[0]==='Гентаміцин (HLAR)'),['Гентаміцин (HLAR)','R','—']);});
+ check('all antibiograms omit unreported drugs',()=>{for(const c of cases)for(const s of c.steps)for(const b of s.blocks||[])if(b.kind==='ast')assert.ok(b.rows.every(x=>x[1]!=='Не наведено'));});
+ check('case 1 eGFR and hidden meropenem dose',()=>{const c=cases[0];assert.deepEqual([2,6,14].map(i=>c.steps[i].blocks.find(b=>b.title==='Біохімія крові').rows.find(r=>r[0].startsWith('рШКФ'))[1]),[29,25,63]);assert.ok(c.steps[6].blocks.find(b=>b.title==='Лист призначень').rows.some(r=>r[1]==='1 г кожні 12 годин'));});
+ check('first case documented infusion change, no amikacin prescription, discussion vote',()=>{const s=cases[0].steps;assert.match(s[10].body,/пролонговані інфузії/);assert.match(s[10].body,/Амікацин не призначали/);assert.equal(s[12].type,'vote');assert.equal(s[12].key,null);});
+ check('clinical outcome separate from learning summary',()=>{assert.equal(cases[0].steps.at(-2).title,'Результат лікування');assert.ok(!cases[0].steps.at(-1).body.includes('виписано'));});
  await c({action:'goto',ci:0,si:1});await c({action:'open'});
  let v=await Promise.all(students.map((t,i)=>api('vote',{ci:0,si:1,number:1,choice:i%3},t)));
  check('20 votes accepted',()=>assert.ok(v.every(x=>x.status===200)));
