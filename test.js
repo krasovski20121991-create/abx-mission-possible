@@ -21,6 +21,9 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
  let s=await c({action:'goto',ci:0,si:2});let pub=(await api('state')).data;
  check('hidden investigations, notes and case menu private',()=>{assert.equal(pub.step.blocks.length,0);assert.ok(!Object.hasOwn(pub,'notes'));assert.ok(!Object.hasOwn(pub,'menu'));assert.ok(s.blocks.length>0);});
  await c({action:'reveal',index:1});pub=(await api('state')).data;check('selective reveal synchronized',()=>assert.equal(pub.step.blocks.length,1));
+ await c({action:'goto',ci:0,si:7});pub=(await api('state')).data;check('antibiogram visible on interpretation question, answer remains private',()=>{assert.equal(pub.step.blocks.length,1);assert.equal(pub.step.blocks[0].kind,'ast');assert.equal(pub.answer,null);});
+ await c({action:'goto',ci:2,si:12});pub=(await api('state')).data;check('late physical exam hidden until instructor reveal',()=>{assert.ok(!pub.step.blocks.some(b=>b.title==='Огляд пацієнта'));});await c({action:'reveal',index:0});pub=(await api('state')).data;check('late exam reveal works',()=>assert.ok(pub.step.blocks.some(b=>b.title==='Огляд пацієнта')));
+ await c({action:'goto',ci:5,si:7});pub=(await api('state')).data;check('classic VRE antibiogram captions and MIC values',()=>{const r=pub.step.blocks.find(x=>x.kind==='ast').rows;assert.deepEqual(r.find(x=>x[0]==='Даптоміцин'),['Даптоміцин','IE','2']);assert.deepEqual(r.find(x=>x[0]==='Тигециклін'),['Тигециклін','S','0,125']);assert.deepEqual(r.find(x=>x[0]==='Гентаміцин (HLAR)'),['Гентаміцин (HLAR)','R','—']);});
  await c({action:'goto',ci:0,si:1});await c({action:'open'});
  let v=await Promise.all(students.map((t,i)=>api('vote',{ci:0,si:1,number:1,choice:i%3},t)));
  check('20 votes accepted',()=>assert.ok(v.every(x=>x.status===200)));

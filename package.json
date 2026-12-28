@@ -1,1 +1,1 @@
-{"name":"abx-mission-possible","version":"1.0.0","private":true,"scripts":{"start":"node server.js","test":"node test.js"},"engines":{"node":">=20"}}
+{"name":"abx-mission-possible","version":"1.0.3","private":true,"scripts":{"start":"node server.js","test":"node test.js"},"engines":{"node":">=20"}}

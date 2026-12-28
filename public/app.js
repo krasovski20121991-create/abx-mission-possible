@@ -9,7 +9,10 @@ async function api(path,body){const r=await fetch('/api/'+path,{method:body===un
 const setToken=t=>{token=t;localStorage.setItem(storageKey,t);last='';};
 const button=(label,action,cls='',disabled=false)=>'<button class="'+cls+'" data-action="'+action+'" '+(disabled?'disabled':'')+'>'+esc(label)+'</button>';
 const pct=(x,n)=>n?Math.round(x/n*100):0;
-function block(b){return '<section class="block"><h3>'+esc(b.title)+'</h3><table><tbody>'+b.rows.map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+ (b.kind==='ast'&&/^[SRI]\*?$/.test(v)?'<span class="ast-'+esc(v[0])+'">'+esc(v)+'</span>':esc(v))+'</td></tr>').join('')+'</tbody></table></section>';}
+function block(b){
+ const ast=b.kind==='ast';
+ return '<section class="block'+(ast?' ast-table':'')+'"><h3>'+esc(b.title)+'</h3><table>'+(ast?'<thead><tr><th>Антибіотик</th><th>S / I / R</th><th>МІК, мг/л</th></tr></thead>':'')+'<tbody>'+b.rows.map(([k,v,mic])=>'<tr><td>'+esc(k)+'</td><td>'+ (ast&&/^[SRI]\*?$/.test(v)?'<span class="ast-'+esc(v[0])+'">'+esc(v)+'</span>':esc(v))+'</td>'+(ast?'<td>'+esc(mic??'—')+'</td>':'')+'</tr>').join('')+'</tbody></table>'+(b.note?'<p class="hint">'+esc(b.note)+'</p>':'')+'</section>';
+}
 function options(s){
  const v=s.vote,counts=v?.counts,ans=s.answer;
  return '<div class="options">'+s.step.options.map((o,i)=>{
@@ -33,7 +36,7 @@ function rail(s){
  const v=s.vote,question=s.step.type==='vote';
  return '<aside class="rail stack"><section class="panel"><h2>Керування</h2><div class="row nav">'+button('← Назад','prev')+button('Далі →','next','primary',s.finished)+'</div><label class="hint" for="case-menu">Кейс</label><select class="menu" id="case-menu">'+s.menu.map((c,i)=>'<option value="'+i+'" '+(s.ci===i?'selected':'')+'>Кейс '+c.n+'</option>').join('')+'</select><label class="hint" for="step-menu">Екран '+(s.si+1)+' / '+s.stepCount+'</label><select class="menu" id="step-menu">'+s.menu[s.ci].steps.map((x,i)=>'<option value="'+i+'" '+(s.si===i?'selected':'')+'>'+(i+1)+'. '+esc(x.title)+'</option>').join('')+'</select><div class="divider"></div><div class="row spread"><span class="hint">Приєдналося</span><strong>'+s.audience+'</strong></div><div class="row" style="margin-top:10px"><a target="_blank" rel="noopener" href="/projector">Проєктор ↗</a><a target="_blank" rel="noopener" href="/student">Курсанти ↗</a></div>'+button('Скопіювати посилання','copy')+'</section>'+
  (question?'<section class="panel"><h2>Голосування</h2><div class="stack">'+(!v?button('Відкрити голосування','open','primary'):v.open?button('Закрити й показати результати','close','primary'):button('Повторне голосування','revote','primary'))+'<span class="hint">'+(v?'Спроба '+v.number+' · '+v.total+' голосів':'Голосування ще не відкрито')+'</span></div></section>':'')+
- (s.blocks.length&&s.step.type!=='story'?'<section class="panel"><h2>Результати обстежень</h2><div class="stack">'+s.blocks.map((b,i)=>button((b.shown?'Приховати: ':'Відкрити: ')+b.title,(b.shown?'hide:':'reveal:')+i,b.shown?'':'primary')).join('')+'</div></section>':'')+
+ (s.blocks.some(b=>!b.always)?'<section class="panel"><h2>Результати обстежень</h2><div class="stack">'+s.blocks.map((b,i)=>b.always?'':button((b.shown?'Приховати: ':'Відкрити: ')+b.title,(b.shown?'hide:':'reveal:')+i,b.shown?'':'primary')).join('')+'</div></section>':'')+
  '<section class="panel"><h2>Нотатки інструктора</h2><p class="hint">Не показуються курсантам без вашої дії.</p><div class="note">'+esc(s.notes||'')+'</div>'+(question&&Number.isInteger(s.key)?'<p style="margin-top:12px"><strong>Ключ:</strong> '+esc(s.step.options[s.key])+'</p>':question?'<p class="hint" style="margin-top:12px">Дискусійне запитання, без єдиного ключа.</p>':'')+'<div style="margin-top:10px">'+button(s.answer?'Приховати обговорення':'Показати обговорення','answer','',!!v?.open)+'</div></section><section class="panel"><h2>Сесія</h2><div class="stack">'+button('Експорт голосувань (CSV)','export')+button('Почати нову сесію','reset','danger')+'</div></section></aside>';
 }
 function render(s){
