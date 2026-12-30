@@ -47,7 +47,30 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
  await stop();launch();await ready();pub=(await api('state',undefined,students[0])).data;
  check('restart restores session and voter identity',()=>{assert.equal(pub.history.length,2);assert.equal(pub.joined,true);assert.equal(pub.vote.selected,1);});
  admin=(await api('login',{key:'test-secret'})).data.token;
- await c({action:'goto',ci:5,si:cases[5].steps.length-1});s=await c({action:'next'});check('mission completion',()=>assert.equal(s.finished,true));
+ const before=(await api('stats',undefined,admin)).data;
+ assert.equal((await api('control',{action:'review',ci:0},admin)).status,400);
+ for(let ci=0;ci<6;ci++){
+  s=await c({action:'goto',ci,si:cases[ci].steps.length-1});
+  const hidden=(await api('state')).data;
+  assert(!hidden.panel&&!hidden.variants);
+  const choices=s.variants;
+  await c({action:'review',ci});
+  const view=(await api('state')).data.panel;
+  assert.equal(view.kind,'review');
+  if(ci===0){assert.equal(view.missing.length,9);assert.equal(view.results.a,20);assert.equal(view.results.b,7);}
+  if(ci===1)assert.equal(view.coverage.test,0);
+  for(let index=0;index<choices.length;index++){
+   await c({action:'variant',ci,index});
+   const student=(await api('state',undefined,students[0])).data;
+   assert.equal(student.panel.condition,choices[index]);assert(!student.variants);
+  }
+  await c({action:'summary',ci});assert(!(await api('state')).data.panel);
+  check('discussion '+(ci+1),()=>assert(choices.length>=2));
+ }
+ const after=(await api('stats',undefined,admin)).data;
+ check('statistics unchanged',()=>assert.deepEqual(after,before));
+ await c({action:'variant',ci:5,index:0});
+ s=await c({action:'next'});assert(!s.panel);check('mission completion',()=>assert.equal(s.finished,true));
  s=await c({action:'reset',confirm:true});check('new group',()=>{assert.equal(s.ci,0);assert.equal(s.si,0);assert.equal(s.audience,0);assert.equal(s.report.length,0);});
  await stop();launch();await ready();
  admin=(await api('login',{key:'test-secret'})).data.token;

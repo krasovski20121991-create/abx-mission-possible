@@ -20,3 +20,14 @@
 #stats summary{cursor:pointer;font-weight:600}
 #stats .result{display:flex;justify-content:space-between;padding:7px;gap:16px}
 #stats .result b{white-space:nowrap;color:var(--teal)}
+.history{font-size:clamp(17px,1.45vw,22px);line-height:1.42;margin:16px 0 20px}
+.history p{margin:8px 0}
+.history>strong{display:block;font-size:1.15em;margin-bottom:12px}
+.history p strong{color:#165e59}
+.debrief .scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px;margin:22px 0}
+.debrief .scores div{display:flex;flex-direction:column;background:var(--paper);padding:16px;border-radius:12px;gap:6px}
+.debrief .scores strong{font-size:clamp(25px,3vw,42px);color:var(--teal);margin-top:auto}
+.debrief small{color:var(--muted)}
+.debrief h2{margin-top:24px;font-size:clamp(19px,1.6vw,28px);line-height:1.4;text-transform:none;letter-spacing:normal}
+.debrief p:not(.hint){font-size:clamp(17px,1.45vw,24px);line-height:1.5}
+.rail button[data-action^="variant"]{white-space:normal;text-align:left;line-height:1.4;height:auto}

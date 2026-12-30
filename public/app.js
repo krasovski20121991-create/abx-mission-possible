@@ -24,10 +24,20 @@ function options(s){
  }).join('')+'</div>';
 }
 function comparison(s){if(s.history.length<2)return '';return '<section class="attempts"><h3>Порівняння голосувань</h3><table><thead><tr><th>Варіант</th>'+s.history.map(a=>'<th>№ '+a.number+' · '+a.total+' голосів</th>').join('')+'</tr></thead><tbody>'+s.step.options.map((o,i)=>'<tr><td>'+esc(o)+'</td>'+s.history.map(a=>'<td>'+pct(a.counts[i],a.total)+'%</td>').join('')+'</tr>').join('')+'</tbody></table></section>';}
+function clinicalBody(s){
+ if(!s.step.body)return '';
+ if(s.si!==0)return '<p class="lead">'+esc(s.step.body)+'</p>';
+ const [patient,...lines]=s.step.body.split('\n');
+ return '<div class="history"><strong>'+esc(patient)+'</strong>'+lines.map(line=>{
+ const i=line.indexOf(': ');
+ return i<0?'<p>'+esc(line)+'</p>':'<p><strong>'+esc(line.slice(0,i+1))+'</strong> '+esc(line.slice(i+2))+'</p>';
+ }).join('')+'</div>';
+}
 function screen(s){
+ if(s.panel)return discussionView(s);
  if(s.finished)return '<div class="card complete"><strong>MISSION COMPLETE</strong><p class="lead">Дякуємо за участь!</p></div>';
  const q=s.step.type==='vote',v=s.vote;
- return '<article class="card"><div class="eyebrow"><span>Кейс '+(s.ci+1)+' / '+s.caseCount+'</span>'+(q&&v?'<span class="pill">'+(v.open?'Голосування відкрите':'Голосування завершене')+'</span>':'')+'</div><div class="progress"><span style="width:'+Math.round((s.si+1)/s.stepCount*100)+'%"></span></div><h1>'+esc(s.step.title)+'</h1>'+(s.step.body?'<p class="lead">'+esc(s.step.body)+'</p>':'')+
+ return '<article class="card"><div class="eyebrow"><span>Кейс '+(s.ci+1)+' / '+s.caseCount+'</span>'+(q&&v?'<span class="pill">'+(v.open?'Голосування відкрите':'Голосування завершене')+'</span>':'')+'</div><div class="progress"><span style="width:'+Math.round((s.si+1)/s.stepCount*100)+'%"></span></div><h1>'+esc(s.step.title)+'</h1>'+clinicalBody(s)+
  (q?options(s)+'<p class="hint">'+(v?(v.open?(mode==='student'?(v.selected===undefined?'Оберіть один варіант відповіді.':'Ваш голос враховано. Очікуйте.'):'Отримано голосів: '+v.total):'Голосів: '+v.total):'Очікуйте відкриття голосування.')+'</p>'+comparison(s):'')+
  (s.step.blocks.length?'<div class="blocks">'+s.step.blocks.map(block).join('')+'</div>':'')+
  (s.answer?'<div class="note" style="margin-top:20px"><h3>Обговорення</h3>'+esc(s.answer.notes||'')+'</div>':'')+'</article>';
@@ -35,6 +45,7 @@ function screen(s){
 function rail(s){
  const v=s.vote,question=s.step.type==='vote';
  return '<aside class="rail stack"><section class="panel"><h2>Керування</h2><div class="row nav">'+button('← Назад','prev')+button('Далі →','next','primary',s.finished)+'</div><label class="hint" for="case-menu">Кейс</label><select class="menu" id="case-menu">'+s.menu.map((c,i)=>'<option value="'+i+'" '+(s.ci===i?'selected':'')+'>Кейс '+c.n+'</option>').join('')+'</select><label class="hint" for="step-menu">Екран '+(s.si+1)+' / '+s.stepCount+'</label><select class="menu" id="step-menu">'+s.menu[s.ci].steps.map((x,i)=>'<option value="'+i+'" '+(s.si===i?'selected':'')+'>'+(i+1)+'. '+esc(x.title)+'</option>').join('')+'</select><div class="divider"></div><div class="row spread"><span class="hint">Приєдналося</span><strong>'+s.audience+'</strong></div><div class="row" style="margin-top:10px"><a target="_blank" rel="noopener" href="/projector">Проєктор ↗</a><a target="_blank" rel="noopener" href="/student">Курсанти ↗</a></div>'+button('Статистика','stats','primary')+button('Скопіювати посилання','copy')+'</section>'+
+ discussionControls(s)+
  (question?'<section class="panel"><h2>Голосування</h2><div class="stack">'+(!v?button('Відкрити голосування','open','primary'):v.open?button('Закрити й показати результати','close','primary'):button('Повторне голосування','revote','primary'))+'<span class="hint">'+(v?'Спроба '+v.number+' · '+v.total+' голосів':'Голосування ще не відкрито')+'</span></div></section>':'')+
  (s.blocks.some(b=>!b.always)?'<section class="panel"><h2>Результати обстежень</h2><div class="stack">'+s.blocks.map((b,i)=>b.always?'':button((b.shown?'Приховати: ':'Відкрити: ')+b.title,(b.shown?'hide:':'reveal:')+i,b.shown?'':'primary')).join('')+'</div></section>':'')+
  '<section class="panel"><h2>Нотатки інструктора</h2><p class="hint">Не показуються курсантам без вашої дії.</p><div class="note">'+esc(s.notes||'')+'</div>'+(question&&Number.isInteger(s.key)?'<p style="margin-top:12px"><strong>Ключ:</strong> '+esc(s.step.options[s.key])+'</p>':question?'<p class="hint" style="margin-top:12px">Дискусійне запитання, без єдиного ключа.</p>':'')+'<div style="margin-top:10px">'+button(s.answer?'Приховати обговорення':'Показати обговорення','answer','',!!v?.open)+'</div></section><section class="panel"><h2>Сесія</h2><div class="stack">'+button('Експорт голосувань (CSV)','export')+button('Почати нову сесію','reset','danger')+'</div></section></aside>';
@@ -57,7 +68,7 @@ document.addEventListener('click',async e=>{
  if(a==='copy'){const url=location.origin+'/student';try{await navigator.clipboard.writeText(url);msg('Посилання скопійовано');}catch{prompt('Посилання для курсантів',url);}return;}
  if(a==='export'){let rows=[['Кейс','Запитання','Спроба','Варіант','Голоси']];for(const q of state.report)for(const a of q.attempts)q.options.forEach((o,i)=>rows.push([q.case,q.question,a.number,o,a.counts[i]]));const csv='\uFEFF'+rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));const link=document.createElement('a');link.href=url;link.download='ABX_MISSION_votes.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
  if(a==='reset'){if(confirm('Зберегти результати в архіві та почати нове заняття? Курсантам потрібно буде приєднатися знову.'))act({action:'reset',confirm:true});return;}
- const [action,index]=a.split(':');act({action,...(index!==undefined?{index:Number(index)}:{})});
+ const [action,index]=a.split(':');act({action,ci:state.ci,...(index!==undefined?{index:Number(index)}:{})});
 });
 if(mode==='home'){status.textContent='DAY 3';app.innerHTML='<section class="home"><span class="pill">ANTIBIOTICS MAKE IT EASY</span><h1>ABX: MISSION<br>POSSIBLE</h1><p class="lead">Клінічні рішення. Антибіотикограми. Спільне голосування.</p><div class="roles"><a class="role" href="/instructor"><strong>Інструктор</strong><small>Керування кейсами та голосуваннями.</small></a><a class="role" href="/projector"><strong>Проєктор</strong><small>Спільний екран аудиторії.</small></a><a class="role" href="/student"><strong>Курсант</strong><small>Приєднатися та голосувати.</small></a></div></section>';}else{poll();setInterval(poll,1200);}
 
@@ -110,4 +121,26 @@ function coveragePanel(c){
  blocks.filter(x=>x.asked<x.n).map(x=>'<div class="result"><span>'+esc(x.day)+' · '+esc(x.title)+'</span><b>'+metric(x.n-x.asked,x.n)+'</b></div>').join('')+
  (blocks.every(x=>x.asked===x.n)?'<p>Група запитала всі доступні блоки.</p>':'')+'</details>';
  }).join('');
+}
+
+function discussionControls(s){
+ if(!s.variants)return '';
+ const p=s.panel;
+ return '<section class="panel stack"><h2>Обговорення кейсу</h2>'+
+ button('Що ми пропустили?','review',p?.kind==='review'?'primary':'')+
+ '<strong>А що, якби…</strong>'+s.variants.map((v,i)=>button(v,'variant:'+i,p?.index===i?'primary':'')).join('')+
+ (p?button('Повернутися до підсумку','summary'):'')+'</section>';
+}
+function discussionView(s){
+ const p=s.panel;
+ const start='<article class="card debrief"><div class="eyebrow">Кейс '+(s.ci+1)+' · Обговорення</div>';
+ if(p.kind==='variant')return start+'<h1>А що, якби…</h1><p class="hint">Альтернативна умова</p><p class="lead">'+esc(p.condition)+'</p><h2>'+esc(p.prompt)+'</h2></article>';
+ const g=p.coverage,t=p.results;
+ const cell=(name,x,n)=>'<div><span>'+name+'</span><strong>'+(n?rate(x,n):'—')+'</strong><small>'+(n?x+' із '+n:'Немає даних')+'</small></div>';
+ const groups=new Map();
+ for(const b of p.missing){const day=b.day||'Екран '+b.screen;if(!groups.has(day))groups.set(day,[]);groups.get(day).push(b.title);}
+ return start+'<h1>Що ми пропустили?</h1><div class="scores">'+cell('Запитані огляди',g.examYes,g.exam)+cell('Запитані обстеження',g.testYes,g.test)+cell('Правильні відповіді до обговорення',t.b,t.bn)+cell('Правильні відповіді після обговорення',t.a,t.an)+'</div>'+
+ '<p class="hint">Для порівняння взято лише запитання з ключем і повторним голосуванням. Усі перші спроби з ключем — '+(t.n?rate(t.right,t.n)+' ('+t.right+'/'+t.n+')':'немає даних')+'.</p>'+
+ (groups.size?'<h2>Група не запитала</h2>'+[...groups].map(([day,items])=>'<p><strong>'+esc(day)+'</strong> · '+items.map(esc).join(', ')+'</p>').join('')+'<h2>Які з цих даних могли б змінити ваше рішення? Від яких обстежень ви свідомо відмовилися?</h2>':
+ g.exam+g.test?'<p>На пройдених екранах група запитала всі доступні блоки.</p><h2>Яке обстеження найбільше вплинуло на вашу тактику?</h2>':'<p>Група ще не пройшла екранів з оглядом чи обстеженнями на запит.</p>')+'</article>';
 }
