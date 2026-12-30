@@ -34,7 +34,7 @@ function screen(s){
 }
 function rail(s){
  const v=s.vote,question=s.step.type==='vote';
- return '<aside class="rail stack"><section class="panel"><h2>Керування</h2><div class="row nav">'+button('← Назад','prev')+button('Далі →','next','primary',s.finished)+'</div><label class="hint" for="case-menu">Кейс</label><select class="menu" id="case-menu">'+s.menu.map((c,i)=>'<option value="'+i+'" '+(s.ci===i?'selected':'')+'>Кейс '+c.n+'</option>').join('')+'</select><label class="hint" for="step-menu">Екран '+(s.si+1)+' / '+s.stepCount+'</label><select class="menu" id="step-menu">'+s.menu[s.ci].steps.map((x,i)=>'<option value="'+i+'" '+(s.si===i?'selected':'')+'>'+(i+1)+'. '+esc(x.title)+'</option>').join('')+'</select><div class="divider"></div><div class="row spread"><span class="hint">Приєдналося</span><strong>'+s.audience+'</strong></div><div class="row" style="margin-top:10px"><a target="_blank" rel="noopener" href="/projector">Проєктор ↗</a><a target="_blank" rel="noopener" href="/student">Курсанти ↗</a></div>'+button('Скопіювати посилання','copy')+'</section>'+
+ return '<aside class="rail stack"><section class="panel"><h2>Керування</h2><div class="row nav">'+button('← Назад','prev')+button('Далі →','next','primary',s.finished)+'</div><label class="hint" for="case-menu">Кейс</label><select class="menu" id="case-menu">'+s.menu.map((c,i)=>'<option value="'+i+'" '+(s.ci===i?'selected':'')+'>Кейс '+c.n+'</option>').join('')+'</select><label class="hint" for="step-menu">Екран '+(s.si+1)+' / '+s.stepCount+'</label><select class="menu" id="step-menu">'+s.menu[s.ci].steps.map((x,i)=>'<option value="'+i+'" '+(s.si===i?'selected':'')+'>'+(i+1)+'. '+esc(x.title)+'</option>').join('')+'</select><div class="divider"></div><div class="row spread"><span class="hint">Приєдналося</span><strong>'+s.audience+'</strong></div><div class="row" style="margin-top:10px"><a target="_blank" rel="noopener" href="/projector">Проєктор ↗</a><a target="_blank" rel="noopener" href="/student">Курсанти ↗</a></div>'+button('Статистика','stats','primary')+button('Скопіювати посилання','copy')+'</section>'+
  (question?'<section class="panel"><h2>Голосування</h2><div class="stack">'+(!v?button('Відкрити голосування','open','primary'):v.open?button('Закрити й показати результати','close','primary'):button('Повторне голосування','revote','primary'))+'<span class="hint">'+(v?'Спроба '+v.number+' · '+v.total+' голосів':'Голосування ще не відкрито')+'</span></div></section>':'')+
  (s.blocks.some(b=>!b.always)?'<section class="panel"><h2>Результати обстежень</h2><div class="stack">'+s.blocks.map((b,i)=>b.always?'':button((b.shown?'Приховати: ':'Відкрити: ')+b.title,(b.shown?'hide:':'reveal:')+i,b.shown?'':'primary')).join('')+'</div></section>':'')+
  '<section class="panel"><h2>Нотатки інструктора</h2><p class="hint">Не показуються курсантам без вашої дії.</p><div class="note">'+esc(s.notes||'')+'</div>'+(question&&Number.isInteger(s.key)?'<p style="margin-top:12px"><strong>Ключ:</strong> '+esc(s.step.options[s.key])+'</p>':question?'<p class="hint" style="margin-top:12px">Дискусійне запитання, без єдиного ключа.</p>':'')+'<div style="margin-top:10px">'+button(s.answer?'Приховати обговорення':'Показати обговорення','answer','',!!v?.open)+'</div></section><section class="panel"><h2>Сесія</h2><div class="stack">'+button('Експорт голосувань (CSV)','export')+button('Почати нову сесію','reset','danger')+'</div></section></aside>';
@@ -53,9 +53,47 @@ document.addEventListener('click',async e=>{
  if(b.dataset.choice!==undefined){busy=true;try{await api('vote',{ci:state.ci,si:state.si,number:state.vote.number,choice:Number(b.dataset.choice)});msg('Голос прийнято');}catch(e){msg(e.message);}finally{busy=false;poll();}return;}
  const a=b.dataset.action;if(!a)return;
  if(a==='join'){busy=true;try{setToken((await api('join',{})).token);}catch(e){msg(e.message);}finally{busy=false;poll();}return;}
+ if(a==='stats'){statistics().catch(e=>msg(e.message));return;}
  if(a==='copy'){const url=location.origin+'/student';try{await navigator.clipboard.writeText(url);msg('Посилання скопійовано');}catch{prompt('Посилання для курсантів',url);}return;}
  if(a==='export'){let rows=[['Кейс','Запитання','Спроба','Варіант','Голоси']];for(const q of state.report)for(const a of q.attempts)q.options.forEach((o,i)=>rows.push([q.case,q.question,a.number,o,a.counts[i]]));const csv='\uFEFF'+rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));const link=document.createElement('a');link.href=url;link.download='ABX_MISSION_votes.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
- if(a==='reset'){if(confirm('Видалити всі голосування та почати з першого кейсу?'))act({action:'reset',confirm:true});return;}
+ if(a==='reset'){if(confirm('Зберегти результати в архіві та почати нове заняття? Курсантам потрібно буде приєднатися знову.'))act({action:'reset',confirm:true});return;}
  const [action,index]=a.split(':');act({action,...(index!==undefined?{index:Number(index)}:{})});
 });
 if(mode==='home'){status.textContent='DAY 3';app.innerHTML='<section class="home"><span class="pill">ANTIBIOTICS MAKE IT EASY</span><h1>ABX: MISSION<br>POSSIBLE</h1><p class="lead">Клінічні рішення. Антибіотикограми. Спільне голосування.</p><div class="roles"><a class="role" href="/instructor"><strong>Інструктор</strong><small>Керування кейсами та голосуваннями.</small></a><a class="role" href="/projector"><strong>Проєктор</strong><small>Спільний екран аудиторії.</small></a><a class="role" href="/student"><strong>Курсант</strong><small>Приєднатися та голосувати.</small></a></div></section>';}else{poll();setInterval(poll,1200);}
+
+const stamp=x=>x?new Date(x).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv'}):'Без дати';
+const rate=(x,n)=>n?(100*x/n).toLocaleString('uk-UA',{maximumFractionDigits:1})+'%':'—';
+const delta=g=>g.an?((100*g.a/g.an-100*g.b/g.bn).toLocaleString('uk-UA',{maximumFractionDigits:1,signDisplay:'exceptZero'})+' в. п.'):'—';
+async function statistics(i='0'){
+ const d=await api('stats?i='+i);
+ let box=document.querySelector('#stats');
+ if(!box){
+  box=document.createElement('dialog');box.id='stats';box.setAttribute('aria-label','Статистика');
+  document.body.append(box);
+ }
+ const t=d.total;
+ const metrics=[['Приєдналося',d.list.reduce((v,s)=>v+s.audience,0)],['Правильні з першої спроби',rate(t.right,t.n)],['До обговорення',rate(t.b,t.bn)],['Після обговорення',rate(t.a,t.an)],['Зміна',delta(t)]];
+ box.innerHTML='<div class="row spread"><h2>Статистика</h2><button id="dismiss">Закрити</button></div>'+
+ '<p class="hint">'+(d.mode==='PostgreSQL'?'Сховище PostgreSQL':'Локальний файл · на Render без постійного диска дані можуть зникнути. Збережіть звіт.')+'</p>'+
+ '<div class="row"><select aria-label="Заняття" class="menu" id="period"><option value="all">Усі заняття</option>'+d.menu.map((date,k)=>'<option value="'+k+'">'+(k?'Архів · '+stamp(date):'Поточне заняття')+'</option>').join('')+'</select><button id="refresh">Оновити</button><button class="primary" id="xlsx">Завантажити Excel</button></div>'+
+ '<div class="metrics">'+metrics.map(([label,v])=>'<div><strong>'+v+'</strong><span>'+label+'</span></div>').join('')+'</div>'+
+ '<p class="hint">Рахуємо голоси в закритих опитуваннях із ключем. Для порівняння беремо першу й останню непорожні спроби одного запитання в межах заняття. Склад групи може змінюватися.</p>'+
+ (t.n?'<h3>Найскладніші запитання</h3><div class="scroll"><table><thead><tr><th>Кейс · екран</th><th>Запитання</th><th>Правильні з першої спроби</th><th>До</th><th>Після</th><th>Зміна</th></tr></thead><tbody>'+d.rows.map(g=>'<tr><td>'+g.case+' · '+g.screen+'</td><td>'+esc(g.title)+'</td><td>'+rate(g.right,g.n)+' ('+g.right+'/'+g.n+')</td><td>'+rate(g.b,g.bn)+'</td><td>'+rate(g.a,g.an)+'</td><td>'+delta(g)+'</td></tr>').join('')+'</tbody></table></div>':'<p>Ще немає закритих голосувань із ключем та відповідями.</p>')+
+ '<h3>Усі голосування</h3>'+d.list.map(s=>'<h4>'+(s.end?'Архів':'Поточне заняття')+' · '+stamp(s.start)+' · Приєдналося '+s.audience+'</h4>'+s.questions.map(q=>'<details><summary>'+q.case+'.'+q.screen+' · '+esc(q.title)+(q.key===null?' · Дискусія':'')+'</summary>'+q.attempts.map(a=>'<p>Спроба '+a.number+' · '+a.total+' голосів'+(a.open?' · Відкрите':'')+'</p>'+q.options.map((o,k)=>'<div class="result"><span>'+(k===q.key?'✓ ':'')+esc(o)+'</span><b>'+a.counts[k]+' · '+rate(a.counts[k],a.total)+'</b></div>').join('')).join('')+'</details>').join('')).join('')+'<p id="warning" role="alert"></p>';
+ const select=box.querySelector('#period');select.value=i;
+ const error=()=>box.querySelector('#warning').textContent='Не вдалося отримати звіт. Перевірте з’єднання та вхід у кабінет.';
+ select.onchange=()=>statistics(select.value).catch(()=>{select.value=i;error()});
+ box.querySelector('#refresh').onclick=()=>statistics(i).catch(error);
+ box.querySelector('#dismiss').onclick=()=>box.close();
+ box.querySelector('#xlsx').onclick=async()=>{
+  try{
+   const r=await fetch('/api/excel?i='+i,{headers:{Authorization:'Bearer '+token}});
+   if(!r.ok)throw Error();
+   const link=document.createElement('a');link.href=URL.createObjectURL(await r.blob());
+   link.download='ABX_'+i+'_'+new Date().toISOString().slice(0,10)+'.xlsx';link.click();
+   setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+  }catch{error()}
+ };
+ if(!box.open)box.showModal();
+ box.scrollTop=0;
+}

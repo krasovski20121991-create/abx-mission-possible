@@ -3,7 +3,7 @@ const cases=require('./cases');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'abx-test-'));
 const port=32197,base='http://127.0.0.1:'+port;
 let p;
-function launch(){p=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port),ADMIN_KEY:'test-secret',STATE_FILE:path.join(dir,'s.json')},stdio:'ignore'});}
+function launch(){p=spawn(process.execPath,['server.js'],{env:{...process.env,DATABASE_URL:process.env.ABX_TEST_DB||"",PORT:String(port),ADMIN_KEY:'test-secret',STATE_FILE:path.join(dir,'s.json')},stdio:'ignore'});}
 async function api(route,body,token){const r=await fetch(base+'/api/'+route,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(token||'')},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:r.status,data:await r.json()};}
 async function ready(){for(let i=0;i<70;i++){try{await api('state');return;}catch{await new Promise(r=>setTimeout(r,60));}}throw Error('server did not start');}
 async function stop(){if(p){await new Promise(r=>{p.once('exit',r);p.kill();});p=null;}}
@@ -44,7 +44,18 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
  check('restart restores session and voter identity',()=>{assert.equal(pub.history.length,2);assert.equal(pub.joined,true);assert.equal(pub.vote.selected,1);});
  admin=(await api('login',{key:'test-secret'})).data.token;
  await c({action:'goto',ci:5,si:cases[5].steps.length-1});s=await c({action:'next'});check('mission completion',()=>assert.equal(s.finished,true));
- s=await c({action:'reset',confirm:true});check('reset and remaining devices',()=>{assert.equal(s.ci,0);assert.equal(s.si,0);assert.equal(s.audience,20);assert.equal(s.report.length,0);});
+ s=await c({action:'reset',confirm:true});check('new group',()=>{assert.equal(s.ci,0);assert.equal(s.si,0);assert.equal(s.audience,0);assert.equal(s.report.length,0);});
+ await stop();launch();await ready();
+ admin=(await api('login',{key:'test-secret'})).data.token;
+ const stats=(await api('stats?i=all',undefined,admin)).data;
+ check('archive, first and last, anonymous',()=>{
+ assert.equal(stats.list[0].audience,20);assert.equal(stats.total.bn,20);assert.equal(stats.total.b,7);assert.equal(stats.total.a,20);
+ assert(!JSON.stringify(stats).includes(students[0]));});
+ for(const name of ['stats','excel'])assert.equal((await api(name,undefined,students[0])).status,403);
+ check('private reports',()=>{});
+ const file=await fetch(base+'/api/excel?i=all',{headers:{Authorization:'Bearer '+admin}});
+ const book=new (require('exceljs').Workbook)();await book.xlsx.load(await file.arrayBuffer());
+ check('xlsx results',()=>{assert.equal(book.worksheets.length,3);assert.equal(book.worksheets[0].getCell('H2').value,65);});
  for(const p of ['/','/student','/instructor','/projector','/app.js','/style.css'])assert.equal((await fetch(base+p)).status,200);
  check('all public pages and assets served',()=>{});
  r=await fetch(base+'/cases.js');check('case dataset not exposed directly',()=>assert.equal(r.status,404));
