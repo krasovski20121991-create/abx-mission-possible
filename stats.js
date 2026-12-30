@@ -12,7 +12,7 @@ function snapshot(state,end=null){
   });
   questions.push({id,case:ci+1,screen:si+1,title:s.title,options:s.options,key:s.key,attempts});
  }
- return {start:state.start,end,audience:state.participants?.length||0,questions};
+ return {coverage:require("./coverage").capture(state),start:state.start,end,audience:state.participants?.length||0,questions};
 }
 function summary(sessions){
  const grouped=new Map();
@@ -31,6 +31,6 @@ function summary(sessions){
  const rows=[...grouped.values()].filter(g=>g.n).sort((x,y)=>x.right/x.n-y.right/y.n);
  const total={n:0,right:0,b:0,bn:0,a:0,an:0};
  for(const g of rows)for(const k of Object.keys(total))total[k]+=g[k];
- return {rows,total};
+ return {rows,total,coverage:require("./coverage").coverage(sessions)};
 }
 module.exports={snapshot,summary};

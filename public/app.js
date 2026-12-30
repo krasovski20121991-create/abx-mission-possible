@@ -78,7 +78,7 @@ async function statistics(i='0'){
  '<div class="row"><select aria-label="Заняття" class="menu" id="period"><option value="all">Усі заняття</option>'+d.menu.map((date,k)=>'<option value="'+k+'">'+(k?'Архів · '+stamp(date):'Поточне заняття')+'</option>').join('')+'</select><button id="refresh">Оновити</button><button class="primary" id="xlsx">Завантажити Excel</button></div>'+
  '<div class="metrics">'+metrics.map(([label,v])=>'<div><strong>'+v+'</strong><span>'+label+'</span></div>').join('')+'</div>'+
  '<p class="hint">Рахуємо голоси в закритих опитуваннях із ключем. Для порівняння беремо першу й останню непорожні спроби одного запитання в межах заняття. Склад групи може змінюватися.</p>'+
- (t.n?'<h3>Найскладніші запитання</h3><div class="scroll"><table><thead><tr><th>Кейс · екран</th><th>Запитання</th><th>Правильні з першої спроби</th><th>До</th><th>Після</th><th>Зміна</th></tr></thead><tbody>'+d.rows.map(g=>'<tr><td>'+g.case+' · '+g.screen+'</td><td>'+esc(g.title)+'</td><td>'+rate(g.right,g.n)+' ('+g.right+'/'+g.n+')</td><td>'+rate(g.b,g.bn)+'</td><td>'+rate(g.a,g.an)+'</td><td>'+delta(g)+'</td></tr>').join('')+'</tbody></table></div>':'<p>Ще немає закритих голосувань із ключем та відповідями.</p>')+
+ coveragePanel(d.coverage)+(t.n?'<h3>Найскладніші запитання</h3><div class="scroll"><table><thead><tr><th>Кейс · екран</th><th>Запитання</th><th>Правильні з першої спроби</th><th>До</th><th>Після</th><th>Зміна</th></tr></thead><tbody>'+d.rows.map(g=>'<tr><td>'+g.case+' · '+g.screen+'</td><td>'+esc(g.title)+'</td><td>'+rate(g.right,g.n)+' ('+g.right+'/'+g.n+')</td><td>'+rate(g.b,g.bn)+'</td><td>'+rate(g.a,g.an)+'</td><td>'+delta(g)+'</td></tr>').join('')+'</tbody></table></div>':'<p>Ще немає закритих голосувань із ключем та відповідями.</p>')+
  '<h3>Усі голосування</h3>'+d.list.map(s=>'<h4>'+(s.end?'Архів':'Поточне заняття')+' · '+stamp(s.start)+' · Приєдналося '+s.audience+'</h4>'+s.questions.map(q=>'<details><summary>'+q.case+'.'+q.screen+' · '+esc(q.title)+(q.key===null?' · Дискусія':'')+'</summary>'+q.attempts.map(a=>'<p>Спроба '+a.number+' · '+a.total+' голосів'+(a.open?' · Відкрите':'')+'</p>'+q.options.map((o,k)=>'<div class="result"><span>'+(k===q.key?'✓ ':'')+esc(o)+'</span><b>'+a.counts[k]+' · '+rate(a.counts[k],a.total)+'</b></div>').join('')).join('')+'</details>').join('')).join('')+'<p id="warning" role="alert"></p>';
  const select=box.querySelector('#period');select.value=i;
  const error=()=>box.querySelector('#warning').textContent='Не вдалося отримати звіт. Перевірте з’єднання та вхід у кабінет.';
@@ -96,4 +96,18 @@ async function statistics(i='0'){
  };
  if(!box.open)box.showModal();
  box.scrollTop=0;
+}
+
+function coveragePanel(c){
+ const metric=(yes,n)=>n?yes+'/'+n+' · '+rate(yes,n):'—';
+ const row=(name,g)=>'<tr><td>'+name+'</td><td>'+metric(g.examYes,g.exam)+'</td><td>'+metric(g.exam-g.examYes,g.exam)+'</td><td>'+metric(g.testYes,g.test)+'</td><td>'+metric(g.test-g.testYes,g.test)+'</td></tr>';
+ const text='<h3>Огляд і обстеження</h3><p class="hint">Відкриття блоку означає запит групи. Рахуємо лише пройдені екрани з даними на запит. Незапитані обстеження не обов’язково були клінічно показані.</p>';
+ if(!c.items.length)return text+'<p>Даних ще немає. Підрахунок з’явиться після переходу з екрана огляду або обстежень. Давні архіви без цих даних не враховуються.</p>';
+ return text+'<div class="scroll"><table><thead><tr><th>Кейс</th><th>Огляд запитали</th><th>Огляд пропустили</th><th>Обстеження запитали</th><th>Обстеження пропустили</th></tr></thead><tbody>'+row('Разом',c.total)+Object.entries(c.byCase).map(([k,g])=>row(k,g)).join('')+'</tbody></table></div>'+
+ Object.keys(c.byCase).map(k=>{
+ const blocks=c.items.filter(x=>x.case===Number(k));
+ return '<details><summary>Кейс '+k+' · Що пропустили ('+blocks.filter(x=>x.asked<x.n).length+')</summary>'+
+ blocks.filter(x=>x.asked<x.n).map(x=>'<div class="result"><span>'+esc(x.day)+' · '+esc(x.title)+'</span><b>'+metric(x.n-x.asked,x.n)+'</b></div>').join('')+
+ (blocks.every(x=>x.asked===x.n)?'<p>Група запитала всі доступні блоки.</p>':'')+'</details>';
+ }).join('');
 }

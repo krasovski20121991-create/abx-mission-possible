@@ -5,6 +5,7 @@ const root=path.join(__dirname,'public');
 const secret=process.env.ADMIN_KEY||crypto.randomBytes(6).toString('hex');
 const adminTokens=new Set(), voters=new Map();
 const blank=()=>({start:null,ci:0,si:0,finished:false,records:{}});
+const {finish}=require('./coverage');
 const store=require('./store'),{snapshot,summary}=require('./stats');
 let state=blank(),archive=[],queue=Promise.resolve();
 function sessions(){return [snapshot(state),...archive];}
@@ -40,7 +41,7 @@ function json(res,status,data){res.writeHead(status,{'Content-Type':'application
 async function read(req){let b='';for await(const chunk of req){b+=chunk;if(b.length>16000)throw Error('Завеликий запит');}return JSON.parse(b||'{}');}
 function same(a,b){const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length===y.length&&crypto.timingSafeEqual(x,y);}
 function close(){const a=attempt();if(a)a.open=false;}
-function navigate(ci,si){if(!cases[ci]?.steps[si])throw Error('Невірний екран');close();state.ci=ci;state.si=si;state.finished=false;}
+function navigate(ci,si){if(!cases[ci]?.steps[si])throw Error('Невірний екран');if(ci!==state.ci||si!==state.si)finish(state);close();state.ci=ci;state.si=si;state.finished=false;}
 async function handle(req,res,body){
  const url=new URL(req.url,'http://localhost'), token=(req.headers.authorization||'').replace(/^Bearer /,'');
  const admin=adminTokens.has(token);
@@ -48,7 +49,7 @@ async function handle(req,res,body){
  if(['/api/stats','/api/excel'].includes(url.pathname)){
   if(!admin)return json(res,403,{error:'Потрібні права інструктора'});
   const all=sessions(),i=url.searchParams.get('i')||'0';
-  const list=i==='all'?all.filter(s=>s.audience||s.questions.length):[all[Number(i)]];
+  const list=i==='all'?all.filter(s=>s.audience||s.questions.length||s.coverage?.length):[all[Number(i)]];
   if(list.includes(undefined))return json(res,400,{error:'Оберіть заняття'});
   if(url.pathname==='/api/excel'){
    const data=await require('./excel')(list);
@@ -70,16 +71,16 @@ async function handle(req,res,body){
  if(url.pathname==='/api/control'&&req.method==='POST'){
   if(!admin)return json(res,403,{error:'Потрібні права інструктора'});const b=body,r=record(),a=attempt();switch(b.action){
    case 'goto':navigate(b.ci,b.si);break;
-   case 'next':if(state.si+1<cases[state.ci].steps.length)navigate(state.ci,state.si+1);else if(state.ci+1<cases.length)navigate(state.ci+1,0);else{close();state.finished=true;}break;
+   case 'next':if(state.si+1<cases[state.ci].steps.length)navigate(state.ci,state.si+1);else if(state.ci+1<cases.length)navigate(state.ci+1,0);else{finish(state);close();state.finished=true;}break;
    case 'prev':if(state.finished)state.finished=false;else if(state.si>0)navigate(state.ci,state.si-1);else if(state.ci>0)navigate(state.ci-1,cases[state.ci-1].steps.length-1);break;
-   case 'reveal':if(!Number.isInteger(b.index)||!step().blocks?.[b.index])throw Error('Невірний результат');if(!r.blocks.includes(b.index))r.blocks.push(b.index);break;
-   case 'hide':r.blocks=r.blocks.filter(i=>i!==b.index);break;
+   case 'reveal':if(!Number.isInteger(b.index)||!step().blocks?.[b.index])throw Error('Невірний результат');if(!r.blocks.includes(b.index))r.blocks.push(b.index);r.requested??=[...r.blocks];if(!r.requested.includes(b.index))r.requested.push(b.index);break;
+   case 'hide':r.requested??=[...r.blocks];r.blocks=r.blocks.filter(i=>i!==b.index);break;
    case 'open':if(step().type!=='vote'||a?.open||a)throw Error('Використайте повторне голосування');r.answer=false;r.attempts.push({number:1,open:true,votes:{}});break;
    case 'close':if(!a?.open)throw Error('Голосування не відкрите');close();break;
    case 'revote':if(step().type!=='vote'||!a||a.open)throw Error('Спочатку завершіть голосування');r.answer=false;r.attempts.push({number:a.number+1,open:true,votes:{}});break;
    case 'answer':if(a?.open)throw Error('Спочатку завершіть голосування');r.answer=!r.answer;break;
    case 'reset':if(b.confirm!==true)throw Error('Потрібне підтвердження');close();
-   if(voters.size||Object.values(state.records).some(r=>r.attempts.length))archive=[snapshot(state,new Date().toISOString()),...archive];
+   finish(state);if(voters.size||Object.values(state.records).some(r=>r.completed||r.attempts.length))archive=[snapshot(state,new Date().toISOString()),...archive];
    voters.clear();state=blank();break;
    default:throw Error('Невідома дія');
   }revision++;await persist();return json(res,200,getView(true,token));
