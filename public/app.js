@@ -33,13 +33,14 @@ function clinicalBody(s){
  return i<0?'<p>'+esc(line)+'</p>':'<p><strong>'+esc(line.slice(0,i+1))+'</strong> '+esc(line.slice(i+2))+'</p>';
  }).join('')+'</div>';
 }
+let tool='Огляд',toolPage='',clientResult='',resultPage='';
 function screen(s){
  if(s.panel)return discussionView(s);
  if(s.finished)return '<div class="card complete"><strong>MISSION COMPLETE</strong><p class="lead">Дякуємо за участь!</p></div>';
  const q=s.step.type==='vote',v=s.vote;
  return '<article class="card"><div class="eyebrow"><span>Кейс '+(s.ci+1)+' / '+s.caseCount+'</span>'+(q&&v?'<span class="pill">'+(v.open?'Голосування відкрите':'Голосування завершене')+'</span>':'')+'</div><div class="progress"><span style="width:'+Math.round((s.si+1)/s.stepCount*100)+'%"></span></div><h1>'+esc(s.step.title)+'</h1>'+clinicalBody(s)+
  (q?options(s)+'<p class="hint">'+(v?(v.open?(mode==='student'?(v.selected===undefined?'Оберіть один варіант відповіді.':'Ваш голос враховано. Очікуйте.'):'Отримано голосів: '+v.total):'Голосів: '+v.total):'Очікуйте відкриття голосування.')+'</p>'+comparison(s):'')+
- (s.step.blocks.length?'<div class="blocks">'+s.step.blocks.map(block).join('')+'</div>':'')+
+ (s.step.compact?compactData(s):s.step.blocks.length?'<div class="blocks">'+s.step.blocks.map(block).join('')+'</div>':'')+
  (s.answer?'<div class="note" style="margin-top:20px"><h3>Обговорення</h3>'+esc(s.answer.notes||'')+'</div>':'')+'</article>';
 }
 function rail(s){
@@ -55,16 +56,20 @@ function rail(s){
 function render(s){
  if(mode==='instructor'&&!s.admin){app.innerHTML='<section class="card login"><h1>Кабінет інструктора</h1><p class="hint">Введіть ключ із налаштувань серверу.</p><form id="login"><input type="password" name="key" required placeholder="Ключ інструктора" autocomplete="current-password"><button class="primary">Увійти</button></form></section>';return;}
  if(mode==='student'&&!s.joined){app.innerHTML='<section class="card login"><h1>ABX: MISSION POSSIBLE</h1><p class="lead">Приєднайтесь до спільної клінічної дискусії та голосуйте зі свого пристрою.</p>'+button('Приєднатися','join','primary')+'</section>';return;}
+ const navOpen=app.querySelector('.miniNav details')?.open;const prevScroll=app.querySelector('.toolsBody')?.scrollTop||0;
  app.innerHTML=mode==='instructor'?'<div class="grid">'+screen(s)+rail(s)+'</div>':screen(s);
+ if(s.admin){tidyRail(s,prevScroll);if(navOpen)app.querySelector('.miniNav details').open=true;}
+
 }
 async function poll(){if(busy)return;try{const s=await api('state');state=s;status.textContent='На зв’язку'+(mode==='projector'?' · Проєктор':mode==='instructor'?' · Інструктор':'');status.className='status online';const sig=JSON.stringify(s);if(sig!==last){if(mode==='instructor'&&!s.admin&&document.querySelector('#login input:focus'))return;last=sig;render(s);}}catch(e){status.textContent='З’єднання втрачено · повторна спроба';status.className='status';}}
 async function act(b){busy=true;try{state=await api('control',b);last=JSON.stringify(state);render(state);}catch(e){msg(e.message);}finally{busy=false;}}
 document.addEventListener('submit',async e=>{if(e.target.id!=='login')return;e.preventDefault();busy=true;try{const d=await api('login',{key:new FormData(e.target).get('key')});setToken(d.token);msg('Вхід виконано');}catch(e){msg(e.message);}finally{busy=false;poll();}});
-document.addEventListener('change',e=>{if(e.target.id==='case-menu')act({action:'goto',ci:Number(e.target.value),si:0});if(e.target.id==='step-menu')act({action:'goto',ci:state.ci,si:Number(e.target.value)});});
+document.addEventListener('change',e=>{if(e.target.id==='phasePick'){act({action:'phase',index:Number(e.target.value),ci:state.ci,si:state.si});return;}if(e.target.id==='results'){chooseResult(e.target.value);return;}if(e.target.id==='case-menu')act({action:'goto',ci:Number(e.target.value),si:0});if(e.target.id==='step-menu')act({action:'goto',ci:state.ci,si:Number(e.target.value)});});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return;
  if(b.dataset.choice!==undefined){busy=true;try{await api('vote',{ci:state.ci,si:state.si,number:state.vote.number,choice:Number(b.dataset.choice)});msg('Голос прийнято');}catch(e){msg(e.message);}finally{busy=false;poll();}return;}
  const a=b.dataset.action;if(!a)return;
+ if(a.startsWith('tool:')){tool=a.slice(5);render(state);app.querySelector('.toolsBody').scrollTop=0;return;}
  if(a==='join'){busy=true;try{setToken((await api('join',{})).token);}catch(e){msg(e.message);}finally{busy=false;poll();}return;}
  if(a==='stats'){statistics().catch(e=>msg(e.message));return;}
  if(a==='copy'){const url=location.origin+'/student';try{await navigator.clipboard.writeText(url);msg('Посилання скопійовано');}catch{prompt('Посилання для курсантів',url);}return;}
@@ -162,4 +167,78 @@ function examReport(episodes,admin){
  const html=episodes.map(e=>'<div class="examrow"><strong>'+(admin?'Кейс '+e.case+' · ':'')+esc(e.day)+'</strong><div class="letters">'+Array.from('ABCDE',l=>'<span class="'+(e.missed.includes(l)?'missed':'asked')+'">'+l+'</span>').join('')+'</div><b>'+e.yes+'/5 · '+(20*e.yes)+'%</b><small>'+(e.missed.length?'Не запитали '+e.missed.join(', '):'Запитали всі етапи')+'</small>'+(admin?'<small>'+esc(stamp(e.start))+' · '+esc(e.order||'Без запитів')+'</small>':'')+'</div>').join('');
  const title='Повнота огляду ABCDE · '+rate(n,episodes.length*5);
  return admin?'<details><summary>'+title+'</summary>'+html+'</details>':'<h2>'+title+'</h2>'+html;
+}
+
+function chooseResult(value){
+ if(mode==='instructor'){
+  const index=state.blocks.findIndex(x=>x.shown&&(value==='exam'?x.stage:x.title===value));
+  if(index>=0)act({action:'focus',index,ci:state.ci,si:state.si});
+ }else{clientResult=value;render(state);}
+}
+function compactData(s){
+ const blocks=s.step.blocks,exam=blocks.filter(b=>b.stage),labs=blocks.filter(b=>!b.stage);
+ const key=[s.ci,s.si,s.step.focusVersion,s.step.focus].join(':');
+ if(key!==resultPage){resultPage=key;clientResult='';}
+ if(!blocks.length)return '';
+ const keys=[...(exam.length?['exam']:[]),...labs.map(b=>b.title)];
+ const current=[clientResult,s.step.focus,...keys].find(x=>keys.includes(x));
+ const pick=keys.length>1?'<div class="pick"><label for="results">Відкриті дані · '+keys.length+'</label><select id="results">'+keys.map(x=>'<option value="'+esc(x)+'" '+(x===current?'selected':'')+'>'+esc(x==='exam'?'Огляд ABCDE':x)+'</option>').join('')+'</select></div>':'';
+ if(current!=='exam')return pick+'<div class="single">'+block(labs.find(x=>x.title===current))+'</div>';
+ return pick+'<div class="examList">'+exam.map(b=>'<section class="examLine"><div class="initial">'+b.stage+'</div><div><h3>'+esc(b.title.slice(4))+'</h3><div>'+b.rows.map(([k,v])=>examValue(k,v)).join('')+'</div></div></section>').join('')+'</div>';
+}
+function tidyRail(s,scroll){
+ const rail=app.querySelector('.rail'),main=rail.firstElementChild;
+ const page=s.ci+':'+s.si;
+ const same=page===toolPage;
+ if(!same){tool='Огляд';toolPage=page;}
+ const nav=main.querySelector('.nav'),stats=main.querySelector('[data-action=stats]');
+ main.querySelector('h2').remove();
+ const more=document.createElement('details');
+ more.innerHTML='<summary>Навігація та сесія</summary>';
+ nav.remove();stats.remove();
+ while(main.firstChild)more.append(main.firstChild);
+ more.append(rail.lastElementChild);
+ main.append(nav,more,stats);
+ main.classList.add('miniNav');
+ const sections=[...rail.children].slice(1),notes=sections.pop();
+ const exam=sections.find(x=>x.classList.contains('exam'));
+ if(!exam){
+  const d=document.createElement('details');d.className='panel';d.innerHTML='<summary>Нотатки інструктора</summary>';
+  notes.querySelector('h2').remove();notes.replaceWith(d);d.append(notes);return;
+ }
+ const phase=exam.nextElementSibling,results=phase.nextElementSibling;
+ phase.className='phaseBar';
+ phase.innerHTML='<select id="phasePick" aria-label="Запитання">'+['Тактика','Диференційна діагностика','Обстеження'].map((x,i)=>'<option value="'+i+'" '+(i===s.phase?'selected':'')+'>'+(i+1)+' / 3 · '+x+'</option>').join('')+'</select>';
+ main.after(phase);
+ const panels={'Огляд':exam,'Обстеження':results,'Нотатки':notes};
+ const tabs=document.createElement('div');tabs.className='toolTabs';
+ tabs.innerHTML=Object.keys(panels).map(x=>button(x,'tool:'+x,tool===x?'primary':'')).join('');
+ phase.after(tabs);
+ const body=document.createElement('div');body.className='toolsBody';tabs.after(body);
+ for(const [label,p] of Object.entries(panels)){
+  p.hidden=label!==tool;
+  p.querySelector('h2')?.remove();
+  body.append(p);
+ }
+ for(const btn of results.querySelectorAll('button')){
+  const [op,i]=btn.dataset.action.split(':');
+  btn.textContent=s.blocks[i].title;
+  btn.className='';
+  if(op==='hide'){
+   const wrap=document.createElement('div');wrap.className='shownRow';btn.replaceWith(wrap);
+   const focus=document.createElement('button');focus.dataset.action='focus:'+i;
+   focus.textContent='✓ '+s.blocks[i].title;
+   if(s.step.focus===s.blocks[i].title)focus.className='primary';
+   btn.setAttribute('aria-label','Приховати '+btn.textContent);btn.title='Приховати';btn.textContent='×';
+   wrap.append(focus,btn);
+  }
+ }
+ if(same)body.scrollTop=scroll;
+}
+
+function examValue(k,v){
+ const [name,unit]=k.split(', ');
+ const val=esc(String(v).replace(/(\d)\.(\d)/g,'$1,$2'));
+ const label=['Дихальні шляхи','Дихання'].includes(name)?'':'<span>'+esc(name==='T'?'Температура':name)+' </span>';
+ return '<span class="pair">'+label+'<b>'+val+'</b>'+(unit?'&nbsp;'+esc(unit):'')+'</span>';
 }
