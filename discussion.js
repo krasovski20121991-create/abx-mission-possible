@@ -32,6 +32,6 @@ function review(state){
  const coverage=s.coverage.filter(x=>x.case===n),questions=s.questions.filter(x=>x.case===n);
  const data=summary([{coverage,questions}]);
  const missing=coverage.filter(x=>!x.asked).map(({day,title,screen})=>({day,title,screen}));
- return {kind:'review',coverage:data.coverage.total,results:data.total,missing};
+ return {kind:'review',episodes:data.coverage.episodes,coverage:data.coverage.total,results:data.total,missing};
 }
 module.exports={variants,review};

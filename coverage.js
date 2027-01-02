@@ -18,7 +18,8 @@ function capture(state){
   const day=steps.slice(0,si+1).reverse().find(x=>/^(Доба |Через )/.test(x.title))?.title||'';
   s.blocks.forEach((b,i)=>{
    const kind=category(s,b);
-   if(kind)result.push({case:ci+1,screen:si+1,day,kind,title:b.title,asked:r.requested.includes(i)});
+   if(b.stage&&r.legacy&&!r.sequence?.length)return;
+   if(kind)result.push({stage:b.stage,order:b.stage?(r.sequence||[]).join(' → '):undefined,case:ci+1,screen:si+1,day,kind,title:b.title,asked:r.requested.includes(i)});
   });
  }
  return result;
@@ -33,6 +34,18 @@ function coverage(list){
   if(!items.has(key))items.set(key,{...x,asked:0,n:0});
   const v=items.get(key);v.n++;if(x.asked)v.asked++;
  }
- return {total,byCase,items:[...items.values()].sort((a,b)=>a.case-b.case||a.screen-b.screen)};
+ const stages={};const episodes=[];
+ for(const s of list){
+  const groups=new Map();
+  for(const x of s.coverage||[])if(x.stage){
+   const count=stages[x.stage]??={yes:0,n:0};count.n++;if(x.asked)count.yes++;
+   const k=x.case+':'+x.screen;
+   if(!groups.has(k))groups.set(k,{case:x.case,day:x.day,order:x.order,missed:[],yes:0});
+   const entry=groups.get(k);
+   if(x.asked)entry.yes++;else entry.missed.push(x.stage);
+  }
+  for(const e of groups.values())episodes.push({...e,start:s.start});
+ }
+ return {stages,episodes,total,byCase,items:[...items.values()].sort((a,b)=>a.case-b.case||a.screen-b.screen)};
 }
 module.exports={finish,capture,coverage};

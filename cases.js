@@ -1,5 +1,5 @@
 'use strict';
-module.exports = [
+const cases = [
   {
     "n": 1,
     "steps": [
@@ -4751,3 +4751,4 @@ module.exports = [
     ]
   }
 ];
+module.exports = require('./abcde')(cases);

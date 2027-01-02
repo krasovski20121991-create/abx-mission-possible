@@ -25,7 +25,7 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
  const coverage=async()=> (await api('stats',undefined,admin)).data.coverage;
  let g=await coverage();check('ongoing step excluded',()=>assert.equal(g.items.length,0));
  await c({action:'goto',ci:0,si:7});
- g=await coverage();check('hidden exam counts once and skipped steps excluded',()=>assert.deepEqual(g.total,{exam:1,examYes:1,test:10,testYes:1}));pub=(await api('state')).data;check('antibiogram visible on interpretation question, answer remains private',()=>{assert.equal(pub.step.blocks.length,1);assert.equal(pub.step.blocks[0].kind,'ast');assert.equal(pub.answer,null);});
+ g=await coverage();check('hidden exam counts once and skipped steps excluded',()=>assert.deepEqual(g.total,{exam:5,examYes:1,test:10,testYes:1}));pub=(await api('state')).data;check('antibiogram visible on interpretation question, answer remains private',()=>{assert.equal(pub.step.blocks.length,1);assert.equal(pub.step.blocks[0].kind,'ast');assert.equal(pub.answer,null);});
  await c({action:'goto',ci:2,si:12});pub=(await api('state')).data;check('late physical exam hidden until instructor reveal',()=>{assert.ok(!pub.step.blocks.some(b=>b.title==='Огляд пацієнта'));});await c({action:'reveal',index:0});pub=(await api('state')).data;check('late exam reveal works',()=>assert.ok(pub.step.blocks.some(b=>b.title==='Огляд пацієнта')));
  await c({action:'goto',ci:5,si:7});pub=(await api('state')).data;check('classic VRE antibiogram captions and MIC values',()=>{const r=pub.step.blocks.find(x=>x.kind==='ast').rows;assert.deepEqual(r.find(x=>x[0]==='Даптоміцин'),['Даптоміцин','IE','2']);assert.deepEqual(r.find(x=>x[0]==='Тигециклін'),['Тигециклін','S','0,125']);assert.deepEqual(r.find(x=>x[0]==='Гентаміцин (HLAR)'),['Гентаміцин (HLAR)','R','—']);});
  check('all antibiograms omit unreported drugs',()=>{for(const c of cases)for(const s of c.steps)for(const b of s.blocks||[])if(b.kind==='ast')assert.ok(b.rows.every(x=>x[1]!=='Не наведено'));});
@@ -57,7 +57,7 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
   await c({action:'review',ci});
   const view=(await api('state')).data.panel;
   assert.equal(view.kind,'review');
-  if(ci===0){assert.equal(view.missing.length,9);assert.equal(view.results.a,20);assert.equal(view.results.b,7);}
+  if(ci===0){assert.equal(view.missing.length,13);assert.equal(view.results.a,20);assert.equal(view.results.b,7);}
   if(ci===1)assert.equal(view.coverage.test,0);
   for(let index=0;index<choices.length;index++){
    await c({action:'variant',ci,index});
@@ -89,7 +89,7 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
  const file=await fetch(base+'/api/excel?i=all',{headers:{Authorization:'Bearer '+admin}});
  const book=new (require('exceljs').Workbook)();await book.xlsx.load(await file.arrayBuffer());
  check('xlsx coverage',()=>assert.equal(book.worksheets[3].getCell('H2').value,90));
- check('xlsx results',()=>{assert.equal(book.worksheets.length,5);assert.equal(book.worksheets[0].getCell('H2').value,65);});
+ check('xlsx results',()=>{assert.equal(book.worksheets.length,6);assert.equal(book.worksheets[0].getCell('H2').value,65);});
  for(const p of ['/','/student','/instructor','/projector','/app.js','/style.css'])assert.equal((await fetch(base+p)).status,200);
  check('all public pages and assets served',()=>{});
  r=await fetch(base+'/cases.js');check('case dataset not exposed directly',()=>assert.equal(r.status,404));
@@ -100,7 +100,7 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
  const decline=(await api('state')).data.step;
  check('no automatic day 3 findings',()=>{assert.equal(decline.title,'Доба 3');assert.equal(decline.blocks.length,0);});
  const available=await c({action:'next'});
- const index=available.blocks.findIndex(b=>b.title==='Вітальні показники');
+ const index=available.blocks.findIndex(b=>b.stage==='B');
  assert.equal((await api('state')).data.step.blocks.length,0);
  await c({action:'reveal',index});
  const shown=(await api('state')).data.step.blocks;check('day 3 clinical findings on request',()=>assert.deepEqual(cases[0].steps[6].blocks[index].rows,shown[0].rows));
@@ -110,7 +110,7 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
   assert.equal(intro.step.blocks.length,0);
   const start=await c({action:'next'});
   assert.equal(start.phase,0);
-  assert(start.blocks.some(b=>b.title==='Вітальні показники'));
+  assert(start.blocks.some(b=>b.stage==='B'));
   await c({action:'reveal',index:0});
   for(const phase of [1,2]){
    const screen=await c({action:'next'});
@@ -122,6 +122,36 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
   const back=await c({action:'prev'});
   check('case '+(ci+1)+' shares requests across questions',()=>{assert.equal(back.phase,2);assert.equal(back.step.blocks.length,1);});
  }
+ await c({action:'reset',confirm:true});
+ for(const [ci,cs] of cases.entries())for(const [si,ep] of cs.steps.entries()){
+  if(!ep.prompts)continue;
+  const start=await c({action:'goto',ci,si});
+  const stages=start.blocks.filter(b=>b.stage);
+  assert.equal(stages.map(b=>b.stage).join(''),'ABCDE');
+  assert.equal(start.step.blocks.length,0);
+  const index=start.blocks.findIndex(b=>b.stage==='B');
+  await c({action:'reveal',index});await c({action:'hide',index});await c({action:'reveal',index});
+  await c({action:'reveal',index:0});
+  const full=await c({action:'fullExam',ci,si});
+  assert.deepEqual(full.requestOrder,['B','A','CDE']);
+  const v=(await api('state')).data;
+  assert.equal(v.step.blocks.map(b=>b.stage).join(''),'ABCDE');
+  assert(v.step.blocks.every(b=>b.stage&&b.rows.length));
+  assert(!v.requestOrder);
+  assert(!JSON.stringify(v.step.blocks).match(/Глюкоза|катетеризації периферичної|Встановлено 10 діб/));
+  const sugar=start.blocks.findIndex(b=>b.title==='Глікемія');
+  if(sugar>=0){
+   await c({action:'reveal',index:sugar});
+   const bio=await c({action:'reveal',index:start.blocks.findIndex(b=>b.title==='Біохімія крові')});
+   assert.equal(bio.step.blocks.flatMap(b=>b.rows).filter(x=>x[0].startsWith('Глюкоза')).length,1);
+  }
+  check('ABCDE '+(ci+1)+'/'+si,()=>assert.equal(full.step.blocks.length,5));
+ }
+ await c({action:'goto',ci:5,si:cases[5].steps.length-1});
+ const completed=await coverage();
+ check('65 unique stage requests',()=>{assert.equal(completed.episodes.length,13);assert(completed.episodes.every(e=>e.yes===5&&e.order==='B → A → CDE'))});
+ const reviewPanel=await c({action:'review',ci:5});
+ check('review and personal data protection',()=>{assert.equal(reviewPanel.panel.episodes[0].yes,5);});
  console.log(count+' checks passed');
  }finally{await stop();fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});

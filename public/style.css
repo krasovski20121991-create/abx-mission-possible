@@ -31,3 +31,9 @@
 .debrief h2{margin-top:24px;font-size:clamp(19px,1.6vw,28px);line-height:1.4;text-transform:none;letter-spacing:normal}
 .debrief p:not(.hint){font-size:clamp(17px,1.45vw,24px);line-height:1.5}
 .rail button[data-action^="variant"]{white-space:normal;text-align:left;line-height:1.4;height:auto}
+.exam button{text-align:left;white-space:normal;line-height:1.35;height:auto}
+.examrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:14px 0}
+.letters{display:flex;gap:5px}
+.letters span{border-radius:8px;font-size:16px;font-weight:700;padding:6px 10px}
+.asked{background:#dcf4ec;color:#066259}
+.missed{background:#fce9de;color:#963b14}

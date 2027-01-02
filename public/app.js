@@ -45,10 +45,11 @@ function screen(s){
 function rail(s){
  const v=s.vote,question=s.step.type==='vote';
  return '<aside class="rail stack"><section class="panel"><h2>Керування</h2><div class="row nav">'+button('← Назад','prev')+button('Далі →','next','primary',s.finished)+'</div><label class="hint" for="case-menu">Кейс</label><select class="menu" id="case-menu">'+s.menu.map((c,i)=>'<option value="'+i+'" '+(s.ci===i?'selected':'')+'>Кейс '+c.n+'</option>').join('')+'</select><label class="hint" for="step-menu">Екран '+(s.si+1)+' / '+s.stepCount+'</label><select class="menu" id="step-menu">'+s.menu[s.ci].steps.map((x,i)=>'<option value="'+i+'" '+(s.si===i?'selected':'')+'>'+(i+1)+'. '+esc(x.title)+'</option>').join('')+'</select><div class="divider"></div><div class="row spread"><span class="hint">Приєдналося</span><strong>'+s.audience+'</strong></div><div class="row" style="margin-top:10px"><a target="_blank" rel="noopener" href="/projector">Проєктор ↗</a><a target="_blank" rel="noopener" href="/student">Курсанти ↗</a></div>'+button('Статистика','stats','primary')+button('Скопіювати посилання','copy')+'</section>'+
+ examControls(s)+
  (s.prompts?'<section class="panel stack"><h2>Клінічне обговорення</h2>'+s.prompts.map((_,i)=>button(['Тактика','Диференційна діагностика','Обстеження'][i],'phase:'+i,i===s.phase?'primary':'')).join('')+'</section>':'')+
  discussionControls(s)+
  (question?'<section class="panel"><h2>Голосування</h2><div class="stack">'+(!v?button('Відкрити голосування','open','primary'):v.open?button('Закрити й показати результати','close','primary'):button('Повторне голосування','revote','primary'))+'<span class="hint">'+(v?'Спроба '+v.number+' · '+v.total+' голосів':'Голосування ще не відкрито')+'</span></div></section>':'')+
- (s.blocks.some(b=>!b.always)?'<section class="panel"><h2>Результати обстежень</h2><div class="stack">'+s.blocks.map((b,i)=>b.always?'':button((b.shown?'Приховати: ':'Відкрити: ')+b.title,(b.shown?'hide:':'reveal:')+i,b.shown?'':'primary')).join('')+'</div></section>':'')+
+ (s.blocks.some(b=>!b.always)?'<section class="panel"><h2>Результати обстежень</h2><div class="stack">'+s.blocks.map((b,i)=>b.always||b.stage?'':button((b.shown?'Приховати: ':'Відкрити: ')+b.title,(b.shown?'hide:':'reveal:')+i,b.shown?'':'primary')).join('')+'</div></section>':'')+
  '<section class="panel"><h2>Нотатки інструктора</h2><p class="hint">Не показуються курсантам без вашої дії.</p><div class="note">'+esc(s.notes||'')+'</div>'+(question&&Number.isInteger(s.key)?'<p style="margin-top:12px"><strong>Ключ:</strong> '+esc(s.step.options[s.key])+'</p>':question?'<p class="hint" style="margin-top:12px">Дискусійне запитання, без єдиного ключа.</p>':'')+'<div style="margin-top:10px">'+button(s.answer?'Приховати обговорення':'Показати обговорення','answer','',!!v?.open)+'</div></section><section class="panel"><h2>Сесія</h2><div class="stack">'+button('Експорт голосувань (CSV)','export')+button('Почати нову сесію','reset','danger')+'</div></section></aside>';
 }
 function render(s){
@@ -115,7 +116,7 @@ function coveragePanel(c){
  const row=(name,g)=>'<tr><td>'+name+'</td><td>'+metric(g.examYes,g.exam)+'</td><td>'+metric(g.exam-g.examYes,g.exam)+'</td><td>'+metric(g.testYes,g.test)+'</td><td>'+metric(g.test-g.testYes,g.test)+'</td></tr>';
  const text='<h3>Огляд і обстеження</h3><p class="hint">Відкриття блоку означає запит групи. Рахуємо лише пройдені екрани з даними на запит. Незапитані обстеження не обов’язково були клінічно показані.</p>';
  if(!c.items.length)return text+'<p>Даних ще немає. Підрахунок з’явиться після переходу з екрана огляду або обстежень. Давні архіви без цих даних не враховуються.</p>';
- return text+'<div class="scroll"><table><thead><tr><th>Кейс</th><th>Огляд запитали</th><th>Огляд пропустили</th><th>Обстеження запитали</th><th>Обстеження пропустили</th></tr></thead><tbody>'+row('Разом',c.total)+Object.entries(c.byCase).map(([k,g])=>row(k,g)).join('')+'</tbody></table></div>'+
+ return text+examReport(c.episodes,true)+'<div class="scroll"><table><thead><tr><th>Кейс</th><th>Огляд запитали</th><th>Огляд пропустили</th><th>Обстеження запитали</th><th>Обстеження пропустили</th></tr></thead><tbody>'+row('Разом',c.total)+Object.entries(c.byCase).map(([k,g])=>row(k,g)).join('')+'</tbody></table></div>'+
  Object.keys(c.byCase).map(k=>{
  const blocks=c.items.filter(x=>x.case===Number(k));
  return '<details><summary>Кейс '+k+' · Що пропустили ('+blocks.filter(x=>x.asked<x.n).length+')</summary>'+
@@ -140,8 +141,25 @@ function discussionView(s){
  const cell=(name,x,n)=>'<div><span>'+name+'</span><strong>'+(n?rate(x,n):'—')+'</strong><small>'+(n?x+' із '+n:'Немає даних')+'</small></div>';
  const groups=new Map();
  for(const b of p.missing){const day=b.day||'Екран '+b.screen;if(!groups.has(day))groups.set(day,[]);groups.get(day).push(b.title);}
- return start+'<h1>Що ми пропустили?</h1><div class="scores">'+cell('Запитані огляди',g.examYes,g.exam)+cell('Запитані обстеження',g.testYes,g.test)+cell('Правильні відповіді до обговорення',t.b,t.bn)+cell('Правильні відповіді після обговорення',t.a,t.an)+'</div>'+
+ return start+'<h1>Що ми пропустили?</h1>'+examReport(p.episodes,false)+'<div class="scores">'+cell('Запитані огляди',g.examYes,g.exam)+cell('Запитані обстеження',g.testYes,g.test)+cell('Правильні відповіді до обговорення',t.b,t.bn)+cell('Правильні відповіді після обговорення',t.a,t.an)+'</div>'+
  '<p class="hint">Для порівняння взято лише запитання з ключем і повторним голосуванням. Усі перші спроби з ключем — '+(t.n?rate(t.right,t.n)+' ('+t.right+'/'+t.n+')':'немає даних')+'.</p>'+
  (groups.size?'<h2>Група не запитала</h2>'+[...groups].map(([day,items])=>'<p><strong>'+esc(day)+'</strong> · '+items.map(esc).join(', ')+'</p>').join('')+'<h2>Які з цих даних могли б змінити ваше рішення? Від яких обстежень ви свідомо відмовилися?</h2>':
  g.exam+g.test?'<p>На пройдених екранах група запитала всі доступні блоки.</p><h2>Яке обстеження найбільше вплинуло на вашу тактику?</h2>':'<p>Група ще не пройшла екранів з оглядом чи обстеженнями на запит.</p>')+'</article>';
+}
+
+function examControls(s){
+ if(!s.prompts)return '';
+ const parts=s.blocks.map((b,i)=>({...b,i})).filter(b=>b.stage);
+ const seen=(s.requestOrder||[]).join('').length;
+ return '<section class="panel stack exam"><h2>Огляд ABCDE</h2>'+
+ parts.map(b=>button((b.shown?'✓ ':'')+b.title,(b.shown?'hide:':'reveal:')+b.i,b.shown?'primary':'')).join('')+
+ button('Відкрити весь огляд ABCDE','fullExam','primary',parts.every(b=>b.shown))+
+ '<span class="hint">Запитано '+seen+' з 5'+(seen?' · '+esc(s.requestOrder.join(' → ')):'')+'</span></section>';
+}
+function examReport(episodes,admin){
+ if(!episodes?.length)return '';
+ const n=episodes.reduce((sum,e)=>sum+e.yes,0);
+ const html=episodes.map(e=>'<div class="examrow"><strong>'+(admin?'Кейс '+e.case+' · ':'')+esc(e.day)+'</strong><div class="letters">'+Array.from('ABCDE',l=>'<span class="'+(e.missed.includes(l)?'missed':'asked')+'">'+l+'</span>').join('')+'</div><b>'+e.yes+'/5 · '+(20*e.yes)+'%</b><small>'+(e.missed.length?'Не запитали '+e.missed.join(', '):'Запитали всі етапи')+'</small>'+(admin?'<small>'+esc(stamp(e.start))+' · '+esc(e.order||'Без запитів')+'</small>':'')+'</div>').join('');
+ const title='Повнота огляду ABCDE · '+rate(n,episodes.length*5);
+ return admin?'<details><summary>'+title+'</summary>'+html+'</details>':'<h2>'+title+'</h2>'+html;
 }
