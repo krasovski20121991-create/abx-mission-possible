@@ -3,7 +3,9 @@ const names=['Прохідність дихальних шляхів','Диха�
 function prepare(cases){
  for(const c of cases)c.steps.forEach((s,i)=>{
   if(!s.prompts)return;
-  const bs=s.blocks,vi=bs.findIndex(b=>b.title==='Вітальні показники');
+  const bs=s.blocks;
+  const added=bs.at(-1)?.title==='Лист призначень'?bs.pop():null;
+  const vi=bs.findIndex(b=>b.title==='Вітальні показники');
   const rows=Object.fromEntries(names.map((_,j)=>['ABCDE'[j],[]]));
   const add=(k,label,val)=>rows[k].push([label,val]);
   const extra=(title,data)=>bs.push({title,rows:data,track:false});
@@ -43,6 +45,7 @@ function prepare(cases){
   bs[0]=parts[0];
   if(vi>=0)bs[vi]=parts[1];else bs.push(parts[1]);
   bs.push(...parts.slice(2));
+  if(added)bs.push(added);
   s.notes+=' Опис прохідності дихальних шляхів є навчальним доповненням. Повний огляд ABCDE не відкриває окремі процедури, венозний доступ чи глікемію.';
  });
  return cases;

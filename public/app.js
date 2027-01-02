@@ -214,6 +214,7 @@ function tidyRail(s,scroll){
  const tabs=document.createElement('div');tabs.className='toolTabs';
  tabs.innerHTML=Object.keys(panels).map(x=>button(x,'tool:'+x,tool===x?'primary':'')).join('');
  phase.after(tabs);
+ if(s.prompts.length===1)phase.remove();
  const body=document.createElement('div');body.className='toolsBody';tabs.after(body);
  for(const [label,p] of Object.entries(panels)){
   p.hidden=label!==tool;

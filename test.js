@@ -152,6 +152,25 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
  check('65 unique stage requests',()=>{assert.equal(completed.episodes.length,13);assert(completed.episodes.every(e=>e.yes===5&&e.order==='B → A → CDE'))});
  const reviewPanel=await c({action:'review',ci:5});
  check('review and personal data protection',()=>{assert.equal(reviewPanel.panel.episodes[0].yes,5);});
+ await c({action:'reset',confirm:true});
+ let repeats=0;
+ for(const [ci,cs] of cases.entries())for(const [si,ep] of cs.steps.entries()){
+  if(!ep.prompts||si===1)continue;
+  repeats++;
+  const start=await c({action:'goto',ci,si});
+  const screen=(await api('state')).data.step;
+  assert.equal(screen.title,'Які ваші подальші дії?');
+  assert(!screen.body&&!screen.options&&!screen.blocks.length);
+  assert.equal(start.prompts.length,1);
+  const index=start.blocks.findIndex(x=>x.title==='Лист призначень');
+  assert(index>=0);
+  await c({action:'reveal',index});
+  const next=await c({action:'next'});
+  assert.equal(next.si,si+1);
+  const back=await c({action:'prev'});
+  check('single prompt '+ci+'-'+si,()=>{assert.equal(back.phase,0);assert.equal(back.step.blocks[0].title,'Лист призначень');});
+ }
+ assert.equal(repeats,7);
  console.log(count+' checks passed');
  }finally{await stop();fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});

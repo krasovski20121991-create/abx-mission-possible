@@ -37,6 +37,7 @@ async function init(){
    state.layout=3;
   }
   if(!cases[state.ci]?.steps[state.si]||!state.records)throw Error('Invalid state');
+  if(cases[state.ci].steps[state.si].prompts?.length===1)state.phase=0;
   for(const t of state.participants||[])voters.set(t,t);
  }
 }
