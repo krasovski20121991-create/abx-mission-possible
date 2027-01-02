@@ -4,7 +4,7 @@ const cases=require('./cases');
 const root=path.join(__dirname,'public');
 const secret=process.env.ADMIN_KEY||crypto.randomBytes(6).toString('hex');
 const adminTokens=new Set(), voters=new Map();
-const blank=()=>({start:null,ci:0,si:0,finished:false,records:{}});
+const blank=()=>({layout:2,phase:0,start:null,ci:0,si:0,finished:false,records:{}});
 const {variants,review}=require('./discussion');
 const atSummary=()=>!state.finished&&state.si===cases[state.ci].steps.length-1;
 const {finish}=require('./coverage');
@@ -16,6 +16,16 @@ async function init(){
  if(saved){
   state=saved.active||saved;
   archive=saved.archive||[];
+  if(!state.layout){
+   for(const i of [0,1]){
+    const a=i+':1',b=i+':2',one=state.records[a],two=state.records[b];
+    delete state.records[a];delete state.records[b];
+    if(one)state.records[b]=one;
+    if(two)state.records[a]=two;
+   }
+   if(state.ci<2&&[1,2].includes(state.si))state.si=3-state.si;
+   state.layout=2;state.phase=0;
+  }
   if(!cases[state.ci]?.steps[state.si]||!state.records)throw Error('Invalid state');
   for(const t of state.participants||[])voters.set(t,t);
  }
@@ -37,6 +47,10 @@ function getView(admin,token){
  const current=step(),r=record(),a=attempt();
  const out={rev:revision,ci:state.ci,si:state.si,caseCount:cases.length,stepCount:cases[state.ci].steps.length,finished:state.finished,joined:voters.has(token),audience:voters.size,step:{type:current.type,title:current.title,body:current.body,options:current.options,blocks:(current.blocks||[]).filter((_,i)=>(current.type==='story'&&!current.blocks[i].hidden)||current.blocks[i].always||r.blocks.includes(i))},vote:a?{number:a.number,open:a.open,selected:a.votes[voters.get(token)],total:Object.keys(a.votes).length,...((admin||!a.open)?{counts:totals(a).counts}:{} )}:null,history:r.attempts.filter(a=>!a.open||admin).map(totals),answer:r.answer?{key:current.key,notes:current.notes}:null};
  if(admin){out.admin=true;out.notes=current.notes;out.key=current.key;out.blocks=(current.blocks||[]).map((b,i)=>({title:b.title,always:!!b.always||(current.type==='story'&&!b.hidden),shown:(current.type==='story'&&!b.hidden)||!!b.always||r.blocks.includes(i)}));out.menu=cases.map(c=>({n:c.n,steps:c.steps.map(x=>({title:x.title,type:x.type}))}));out.report=Object.entries(state.records).filter(([k,r])=>r.attempts.length).map(([k,r])=>{let [ci,si]=k.split(':').map(Number);let opts=cases[ci].steps[si].options;return{case:ci+1,question:cases[ci].steps[si].title,options:opts,attempts:r.attempts.map(a=>({number:a.number,counts:opts.map((_,i)=>Object.values(a.votes).filter(x=>x===i).length)}))};});}
+ if(current.prompts){
+  out.step.title=current.prompts[state.phase];
+  if(admin){out.phase=state.phase;out.prompts=current.prompts;}
+ }
  if(atSummary()){
   if(admin)out.variants=variants[state.ci].map(x=>x[0]);
   if(state.panel==='review')out.panel=review(state);
@@ -51,7 +65,7 @@ function json(res,status,data){res.writeHead(status,{'Content-Type':'application
 async function read(req){let b='';for await(const chunk of req){b+=chunk;if(b.length>16000)throw Error('Завеликий запит');}return JSON.parse(b||'{}');}
 function same(a,b){const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length===y.length&&crypto.timingSafeEqual(x,y);}
 function close(){const a=attempt();if(a)a.open=false;}
-function navigate(ci,si){if(!cases[ci]?.steps[si])throw Error('Невірний екран');if(ci!==state.ci||si!==state.si)finish(state);close();delete state.panel;state.ci=ci;state.si=si;state.finished=false;}
+function navigate(ci,si){if(!cases[ci]?.steps[si])throw Error('Невірний екран');if(ci!==state.ci||si!==state.si)finish(state);close();delete state.panel;state.phase=0;state.ci=ci;state.si=si;state.finished=false;}
 async function handle(req,res,body){
  const url=new URL(req.url,'http://localhost'), token=(req.headers.authorization||'').replace(/^Bearer /,'');
  const admin=adminTokens.has(token);
@@ -86,8 +100,11 @@ async function handle(req,res,body){
     state.panel=b.action==='variant'?b.index:b.action==='review'?'review':null;
     break;
    case 'goto':navigate(b.ci,b.si);break;
-   case 'next':if(state.si+1<cases[state.ci].steps.length)navigate(state.ci,state.si+1);else if(state.ci+1<cases.length)navigate(state.ci+1,0);else{finish(state);close();delete state.panel;state.finished=true;}break;
-   case 'prev':if(state.finished)state.finished=false;else if(state.si>0)navigate(state.ci,state.si-1);else if(state.ci>0)navigate(state.ci-1,cases[state.ci-1].steps.length-1);break;
+   case 'phase':
+    if(!step().prompts?.[b.index]||!Number.isInteger(b.index)||b.ci!==state.ci||b.si!==state.si)throw Error('Невірне запитання');
+    state.phase=b.index;r.answer=false;break;
+   case 'next':if(step().prompts?.[state.phase+1]){state.phase++;r.answer=false;break;}if(state.si+1<cases[state.ci].steps.length)navigate(state.ci,state.si+1);else if(state.ci+1<cases.length)navigate(state.ci+1,0);else{finish(state);close();delete state.panel;state.finished=true;}break;
+   case 'prev':if(state.phase>0){state.phase--;r.answer=false;}else if(state.finished)state.finished=false;else if(state.si>0){navigate(state.ci,state.si-1);state.phase=(step().prompts?.length||1)-1;}else if(state.ci>0)navigate(state.ci-1,cases[state.ci-1].steps.length-1);break;
    case 'reveal':if(!Number.isInteger(b.index)||!step().blocks?.[b.index])throw Error('Невірний результат');if(!r.blocks.includes(b.index))r.blocks.push(b.index);r.requested??=[...r.blocks];if(!r.requested.includes(b.index))r.requested.push(b.index);break;
    case 'hide':r.requested??=[...r.blocks];r.blocks=r.blocks.filter(i=>i!==b.index);break;
    case 'open':if(step().type!=='vote'||a?.open||a)throw Error('Використайте повторне голосування');r.answer=false;r.attempts.push({number:1,open:true,votes:{}});break;

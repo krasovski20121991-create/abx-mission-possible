@@ -18,7 +18,7 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
  const c=async b=>{const r=await api('control',b,admin);assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
  let students=await Promise.all(Array.from({length:20},()=>api('join',{}).then(x=>x.data.token)));
  check('20 anonymous participants',()=>assert.equal(new Set(students).size,20));
- let s=await c({action:'goto',ci:0,si:2});let pub=(await api('state')).data;
+ let s=await c({action:'goto',ci:0,si:1});let pub=(await api('state')).data;
  check('hidden investigations, notes and case menu private',()=>{assert.equal(pub.step.blocks.length,0);assert.ok(!Object.hasOwn(pub,'notes'));assert.ok(!Object.hasOwn(pub,'menu'));assert.ok(s.blocks.length>0);});
  await c({action:'reveal',index:1});pub=(await api('state')).data;check('selective reveal synchronized',()=>assert.equal(pub.step.blocks.length,1));
  await c({action:'reveal',index:0});await c({action:'hide',index:0});await c({action:'reveal',index:1});
@@ -29,21 +29,21 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
  await c({action:'goto',ci:2,si:12});pub=(await api('state')).data;check('late physical exam hidden until instructor reveal',()=>{assert.ok(!pub.step.blocks.some(b=>b.title==='Огляд пацієнта'));});await c({action:'reveal',index:0});pub=(await api('state')).data;check('late exam reveal works',()=>assert.ok(pub.step.blocks.some(b=>b.title==='Огляд пацієнта')));
  await c({action:'goto',ci:5,si:7});pub=(await api('state')).data;check('classic VRE antibiogram captions and MIC values',()=>{const r=pub.step.blocks.find(x=>x.kind==='ast').rows;assert.deepEqual(r.find(x=>x[0]==='Даптоміцин'),['Даптоміцин','IE','2']);assert.deepEqual(r.find(x=>x[0]==='Тигециклін'),['Тигециклін','S','0,125']);assert.deepEqual(r.find(x=>x[0]==='Гентаміцин (HLAR)'),['Гентаміцин (HLAR)','R','—']);});
  check('all antibiograms omit unreported drugs',()=>{for(const c of cases)for(const s of c.steps)for(const b of s.blocks||[])if(b.kind==='ast')assert.ok(b.rows.every(x=>x[1]!=='Не наведено'));});
- check('case 1 eGFR and hidden meropenem dose',()=>{const c=cases[0];assert.deepEqual([2,6,14].map(i=>c.steps[i].blocks.find(b=>b.title==='Біохімія крові').rows.find(r=>r[0].startsWith('рШКФ'))[1]),[29,25,63]);assert.ok(c.steps[6].blocks.find(b=>b.title==='Лист призначень').rows.some(r=>r[1]==='1 г кожні 12 годин'));});
+ check('case 1 eGFR and hidden meropenem dose',()=>{const c=cases[0];assert.deepEqual([1,6,14].map(i=>c.steps[i].blocks.find(b=>b.title==='Біохімія крові').rows.find(r=>r[0].startsWith('рШКФ'))[1]),[29,25,63]);assert.ok(c.steps[6].blocks.find(b=>b.title==='Лист призначень').rows.some(r=>r[1]==='1 г кожні 12 годин'));});
  check('first case documented infusion change, no amikacin prescription, discussion vote',()=>{const s=cases[0].steps;assert.match(s[10].body,/пролонговані інфузії/);assert.match(s[10].body,/Амікацин не призначали/);assert.equal(s[12].type,'vote');assert.equal(s[12].key,null);});
  check('clinical outcome separate from learning summary',()=>{assert.equal(cases[0].steps.at(-2).title,'Результат лікування');assert.ok(!cases[0].steps.at(-1).body.includes('виписано'));});
- await c({action:'goto',ci:0,si:1});await c({action:'open'});
- let v=await Promise.all(students.map((t,i)=>api('vote',{ci:0,si:1,number:1,choice:i%3},t)));
+ await c({action:'goto',ci:0,si:2});await c({action:'open'});
+ let v=await Promise.all(students.map((t,i)=>api('vote',{ci:0,si:2,number:1,choice:i%3},t)));
  check('20 votes accepted',()=>assert.ok(v.every(x=>x.status===200)));
- r=await api('vote',{ci:0,si:1,number:1,choice:1},students[0]);check('duplicate refused',()=>assert.equal(r.status,409));
+ r=await api('vote',{ci:0,si:2,number:1,choice:1},students[0]);check('duplicate refused',()=>assert.equal(r.status,409));
  pub=(await api('state',undefined,students[0])).data;check('public results and key hidden until close',()=>{assert.equal(pub.vote.selected,0);assert.equal(pub.vote.counts,undefined);assert.equal(pub.answer,null);});
  s=await c({action:'close'});pub=(await api('state')).data;check('aggregate 7/7/6',()=>assert.deepEqual(pub.vote.counts,[7,7,6]));
  await c({action:'answer'});pub=(await api('state')).data;check('answer separately revealed',()=>assert.equal(pub.answer.key,1));
- await c({action:'revote'});r=await api('vote',{ci:0,si:1,number:1,choice:1},students[0]);check('stale attempt blocked',()=>assert.equal(r.status,409));
- await Promise.all(students.map(t=>api('vote',{ci:0,si:1,number:2,choice:1},t)));
+ await c({action:'revote'});r=await api('vote',{ci:0,si:2,number:1,choice:1},students[0]);check('stale attempt blocked',()=>assert.equal(r.status,409));
+ await Promise.all(students.map(t=>api('vote',{ci:0,si:2,number:2,choice:1},t)));
  s=await c({action:'close'});check('revote preserved both attempts',()=>{assert.deepEqual(s.history[0].counts,[7,7,6]);assert.deepEqual(s.history[1].counts,[0,20,0]);});
- await c({action:'next'});pub=(await api('state')).data;check('reveal retained on return',()=>assert.equal(pub.step.blocks.length,1));
- await c({action:'prev'});s=(await api('state',undefined,admin)).data;check('back retains results',()=>assert.equal(s.history.length,2));
+ await c({action:'prev'});pub=(await api('state')).data;check('reveal retained on return',()=>assert.equal(pub.step.blocks.length,1));
+ await c({action:'next'});s=(await api('state',undefined,admin)).data;check('back retains results',()=>assert.equal(s.history.length,2));
  await stop();launch();await ready();pub=(await api('state',undefined,students[0])).data;
  check('restart restores session and voter identity',()=>{assert.equal(pub.history.length,2);assert.equal(pub.joined,true);assert.equal(pub.vote.selected,1);});
  admin=(await api('login',{key:'test-secret'})).data.token;
@@ -93,6 +93,35 @@ function check(label,fn){fn();count++;console.log('PASS '+label);}
  for(const p of ['/','/student','/instructor','/projector','/app.js','/style.css'])assert.equal((await fetch(base+p)).status,200);
  check('all public pages and assets served',()=>{});
  r=await fetch(base+'/cases.js');check('case dataset not exposed directly',()=>assert.equal(r.status,404));
+ await c({action:'goto',ci:0,si:4});
+ const firstDay=(await api('state')).data.step;
+ check('immediate therapy and 24h results',()=>{assert.match(firstDay.body,/Одразу після госпіталізації/);assert.equal(firstDay.blocks[0].rows.length,3);});
+ await c({action:'next'});
+ const decline=(await api('state')).data.step;
+ check('no automatic day 3 findings',()=>{assert.equal(decline.title,'Доба 3');assert.equal(decline.blocks.length,0);});
+ const available=await c({action:'next'});
+ const index=available.blocks.findIndex(b=>b.title==='Вітальні показники');
+ assert.equal((await api('state')).data.step.blocks.length,0);
+ await c({action:'reveal',index});
+ const shown=(await api('state')).data.step.blocks;check('day 3 clinical findings on request',()=>assert.deepEqual(cases[0].steps[6].blocks[index].rows,shown[0].rows));
+ for(let ci=0;ci<6;ci++){
+  await c({action:'goto',ci,si:0});
+  const intro=(await api('state')).data;
+  assert.equal(intro.step.blocks.length,0);
+  const start=await c({action:'next'});
+  assert.equal(start.phase,0);
+  assert(start.blocks.some(b=>b.title==='Вітальні показники'));
+  await c({action:'reveal',index:0});
+  for(const phase of [1,2]){
+   const screen=await c({action:'next'});
+   assert.equal(screen.phase,phase);
+   const view=(await api('state')).data;
+   assert.equal(view.step.blocks.length,1);assert(!view.prompts&&!view.step.options);
+  }
+  await c({action:'next'});
+  const back=await c({action:'prev'});
+  check('case '+(ci+1)+' shares requests across questions',()=>{assert.equal(back.phase,2);assert.equal(back.step.blocks.length,1);});
+ }
  console.log(count+' checks passed');
  }finally{await stop();fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});
